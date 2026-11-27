@@ -12,7 +12,8 @@ type Service = {
   name: string;
   description: string;
   duration_min: number;
-  price_with_vat: number;
+  price: number;
+  price_with_vat?: number;
   is_active: boolean;
   sort_order: number;
 };
@@ -20,7 +21,7 @@ type Service = {
 const EMPTY_FORM = {
   name: '',
   description: '',
-  price_with_vat: '',
+  price: '',
   duration_min: '30',
 };
 
@@ -63,8 +64,8 @@ export default function AdminServices() {
     setForm({
       name: svc.name,
       description: svc.description || '',
-      price_with_vat: svc.price_with_vat.toString(),
-      duration_min: svc.duration_min.toString(),
+      price: (svc.price ?? svc.price_with_vat ?? '').toString(),
+      duration_min: svc.duration_min ? svc.duration_min.toString() : '30',
     });
     setModalVisible(true);
   };
@@ -74,35 +75,74 @@ export default function AdminServices() {
     if (!form.name.trim()) {
       Alert.alert('Hata', 'Hizmet adı zorunludur.'); return;
     }
-    if (!form.price_with_vat || isNaN(parseFloat(form.price_with_vat))) {
+    const priceNum = parseFloat(form.price);
+    if (!form.price || isNaN(priceNum) || priceNum < 0) {
       Alert.alert('Hata', 'Geçerli bir fiyat giriniz.'); return;
     }
 
+    // Kullanıcı oturumu kontrolü
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      Alert.alert('Oturum Kapalı', 'İşlem yapabilmek için admin hesabınızla giriş yapmış olmanız gerekir.');
+      return;
+    }
+
     setSaving(true);
+    // price_with_vat PostgreSQL tarafından GENERATED column olarak otomatik hesaplanır.
+    // Sadece price gönderilmelidir.
     const payload = {
       name: form.name.trim(),
       description: form.description.trim(),
-      price_with_vat: parseFloat(form.price_with_vat),
+      price: priceNum,
       duration_min: parseInt(form.duration_min) || 30,
     };
 
     if (editingService) {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('services')
         .update(payload)
-        .eq('id', editingService.id);
-      if (error) { Alert.alert('Hata', 'Güncellenemedi: ' + error.message); }
+        .eq('id', editingService.id)
+        .select();
+
+      if (error) {
+        Alert.alert('Hata', 'Güncellenemedi: ' + error.message);
+        setSaving(false);
+        return;
+      }
+      if (!data || data.length === 0) {
+        Alert.alert(
+          'Yetki Engeli (RLS)',
+          `Giriş yaptığınız hesap (${user.email}) veritabanında yönetici (admin) olarak tanınmıyor. Lütfen Admin hesabınızla çıkış yapıp tekrar girin.`
+        );
+        setSaving(false);
+        return;
+      }
     } else {
       // Yeni hizmet — sort_order olarak en yüksek + 1 ata
       const maxOrder = services.reduce((m, s) => Math.max(m, s.sort_order), 0);
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('services')
-        .insert({ ...payload, is_active: true, sort_order: maxOrder + 1 });
-      if (error) { Alert.alert('Hata', 'Eklenemedi: ' + error.message); }
+        .insert({ ...payload, is_active: true, sort_order: maxOrder + 1 })
+        .select();
+
+      if (error) {
+        Alert.alert('Hata', 'Eklenemedi: ' + error.message);
+        setSaving(false);
+        return;
+      }
+      if (!data || data.length === 0) {
+        Alert.alert(
+          'Yetki Engeli (RLS)',
+          `Hizmet eklenemedi. Giriş yaptığınız hesap (${user.email}) admin yetkisine sahip değil.`
+        );
+        setSaving(false);
+        return;
+      }
     }
 
     setSaving(false);
     setModalVisible(false);
+    Alert.alert('Başarılı', editingService ? 'Fiyat ve hizmet güncellendi.' : 'Yeni hizmet eklendi.');
     fetchServices();
   };
 
@@ -117,9 +157,15 @@ export default function AdminServices() {
           text: 'Sil',
           style: 'destructive',
           onPress: async () => {
-            const { error } = await supabase.from('services').delete().eq('id', svc.id);
-            if (error) { Alert.alert('Hata', 'Silinemedi.'); }
-            else { fetchServices(); }
+            const { data, error } = await supabase.from('services').delete().eq('id', svc.id).select();
+            if (error) {
+              Alert.alert('Hata', 'Silinemedi: ' + error.message);
+            } else if (!data || data.length === 0) {
+              Alert.alert('Yetki Hatası', 'Hizmet silinemedi. Admin yetkiniz olmayabilir.');
+            } else {
+              Alert.alert('Başarılı', 'Hizmet silindi.');
+              fetchServices();
+            }
           },
         },
       ]
@@ -128,12 +174,18 @@ export default function AdminServices() {
 
   // ─── Aktif/Pasif toggle
   const toggleStatus = async (svc: Service) => {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('services')
       .update({ is_active: !svc.is_active })
-      .eq('id', svc.id);
-    if (error) { Alert.alert('Hata', 'Durum güncellenemedi.'); }
-    else { fetchServices(); }
+      .eq('id', svc.id)
+      .select();
+    if (error) {
+      Alert.alert('Hata', 'Durum güncellenemedi: ' + error.message);
+    } else if (!data || data.length === 0) {
+      Alert.alert('Yetki Hatası', 'Durum güncellenemedi. Admin yetkiniz olmayabilir.');
+    } else {
+      fetchServices();
+    }
   };
 
   if (loading) {
@@ -169,7 +221,9 @@ export default function AdminServices() {
                 {!!svc.description && (
                   <Text style={styles.cardDesc} numberOfLines={2}>{svc.description}</Text>
                 )}
-                <Text style={styles.cardMeta}>{svc.duration_min} dk • ₺{svc.price_with_vat}</Text>
+                <Text style={styles.cardMeta}>
+                  {svc.duration_min} dk • ₺{svc.price} {svc.price_with_vat ? `(₺${svc.price_with_vat} KDV dahil)` : ''}
+                </Text>
               </View>
 
               {/* Sağ aksiyonlar */}
@@ -268,15 +322,20 @@ export default function AdminServices() {
               {/* Fiyat + Süre */}
               <View style={styles.row}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.label}>Fiyat (₺ KDV dahil) *</Text>
+                  <Text style={styles.label}>Fiyat (₺) *</Text>
                   <TextInput
                     style={styles.input}
-                    value={form.price_with_vat}
-                    onChangeText={(v) => setForm({ ...form, price_with_vat: v })}
+                    value={form.price}
+                    onChangeText={(v) => setForm({ ...form, price: v })}
                     keyboardType="numeric"
                     placeholder="150"
                     placeholderTextColor="#555"
                   />
+                  {!!form.price && !isNaN(parseFloat(form.price)) && (
+                    <Text style={{ color: '#888', fontSize: 11, marginTop: 4 }}>
+                      KDV Dahil: ₺{(parseFloat(form.price) * 1.2).toFixed(2)}
+                    </Text>
+                  )}
                 </View>
                 <View style={{ width: 12 }} />
                 <View style={{ flex: 1 }}>

@@ -63,20 +63,27 @@ export default function ServicesPage() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const priceVal = parseFloat(formData.price);
+    // price_with_vat PostgreSQL tarafından GENERATED column olarak otomatik hesaplanır.
     const payload = {
       name: formData.name,
       description: formData.description,
       duration_min: parseInt(formData.duration_min),
       price: priceVal,
-      // KDV %20 otomatik hesapla — DB trigger yoksa frontend hesaplar
-      price_with_vat: parseFloat((priceVal * 1.2).toFixed(2)),
       is_active: formData.is_active,
     };
 
     if (editingService) {
-      await supabase.from('services').update(payload).eq('id', editingService.id);
+      const { error } = await supabase.from('services').update(payload).eq('id', editingService.id);
+      if (error) {
+        alert('Hizmet güncellenemedi: ' + error.message);
+        return;
+      }
     } else {
-      await supabase.from('services').insert(payload);
+      const { error } = await supabase.from('services').insert(payload);
+      if (error) {
+        alert('Hizmet eklenemedi: ' + error.message);
+        return;
+      }
     }
 
     setIsModalOpen(false);
