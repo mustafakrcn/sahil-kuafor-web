@@ -547,9 +547,10 @@ nav {
 .flip-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 1.1rem;
+  gap: 1.15rem;
   max-width: var(--max-width);
   margin: 0 auto;
+  counter-reset: service-card;
 }
 
 /* ── Flip Card Wrapper ── */
@@ -557,6 +558,7 @@ nav {
   aspect-ratio: 4 / 3;
   perspective: 1000px;
   cursor: pointer;
+  counter-increment: service-card;
 }
 
 
@@ -590,50 +592,72 @@ nav {
 
 /* ── ÖN YÜZ ── */
 .flip-front {
-  background: linear-gradient(145deg, #13090b 0%, #0a0a0d 55%, #17080a 100%);
-  border: 1.5px solid rgba(255, 42, 42, 0.52);
-  box-shadow: 0 0 14px rgba(255, 42, 42, 0.22),
-              inset 0 0 16px rgba(255, 42, 42, 0.08);
-  gap: 1rem;
-  transition: border-color 0.35s ease, box-shadow 0.35s ease;
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.014) 0 1px,
+      transparent 1px 14px
+    ),
+    linear-gradient(155deg, rgba(24, 24, 28, 0.96) 0%, rgba(12, 12, 15, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+  gap: 0.9rem;
+  transition: border-color 0.35s ease, box-shadow 0.35s ease, transform 0.35s ease;
 }
 
+/* Sol kenarda zarif berber aksan şeridi */
 .flip-front::before {
   content: '';
   position: absolute;
-  top: 0;
-  left: 12%;
-  right: 12%;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, #ff2e2e, #ff7a7a, #ff2e2e, transparent);
-  box-shadow: 0 0 10px rgba(255, 46, 46, 0.85);
-  border-radius: 999px;
+  top: 18%;
+  bottom: 18%;
+  left: 0;
+  width: 3px;
+  background: linear-gradient(180deg, #c0392b 0%, #d4af37 100%);
+  border-radius: 0 4px 4px 0;
+  opacity: 0.85;
+  transition: top 0.35s ease, bottom 0.35s ease, opacity 0.35s ease;
 }
 
+/* Sağ üstte editoryal sıra numarası (01, 02...) */
 .flip-front::after {
-  content: '';
+  content: '0' counter(service-card);
   position: absolute;
-  bottom: 0;
-  left: 24%;
-  right: 24%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 46, 46, 0.6), transparent);
+  top: 0.85rem;
+  right: 1rem;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-style: italic;
+  color: rgba(212, 175, 55, 0.35);
+  letter-spacing: 0.5px;
+  pointer-events: none;
+  transition: color 0.35s ease;
 }
 
 .flip-card:hover .flip-front {
-  border-color: rgba(255, 60, 60, 0.92);
-  box-shadow: 0 0 24px rgba(255, 42, 42, 0.48),
-              inset 0 0 22px rgba(255, 42, 42, 0.16);
+  border-color: rgba(212, 175, 55, 0.38);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
 }
 
-/* Süzülen glow efekti */
+.flip-card:hover .flip-front::before {
+  top: 10%;
+  bottom: 10%;
+  opacity: 1;
+}
+
+.flip-card:hover .flip-front::after {
+  color: rgba(212, 175, 55, 0.75);
+}
+
+/* Süzülen yumuşak ambiyans */
 .flip-front-glow {
   position: absolute;
-  width: 155px;
-  height: 155px;
-  background: radial-gradient(circle, rgba(255, 42, 42, 0.22) 0%, transparent 70%);
+  width: 170px;
+  height: 170px;
+  background: radial-gradient(circle, rgba(212, 175, 55, 0.08) 0%, rgba(192, 57, 43, 0.06) 45%, transparent 72%);
   border-radius: 50%;
-  top: 50%;
+  top: 46%;
   left: 50%;
   transform: translate(-50%, -50%);
   transition: transform 0.65s ease, opacity 0.65s ease;
@@ -645,31 +669,26 @@ nav {
 }
 
 .flip-icon {
-  width: 62px;
-  height: 62px;
-  background: linear-gradient(145deg, rgba(255, 42, 42, 0.18), rgba(192, 57, 43, 0.08));
-  border: 1px solid rgba(255, 65, 65, 0.55);
-  box-shadow: 0 0 14px rgba(255, 42, 42, 0.26), inset 0 0 10px rgba(255, 42, 42, 0.12);
-  border-radius: 16px;
+  width: 60px;
+  height: 60px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(212, 175, 55, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 2rem;
-  color: #ff5c5c;
-  text-shadow: 0 0 12px rgba(255, 46, 46, 0.55);
+  font-size: 1.75rem;
+  color: #e6c367;
   position: relative;
   z-index: 1;
-  transition: var(--transition);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.35s ease, background 0.35s ease;
 }
 
-/* İkona hafif pulse animasyonu */
-.flip-card:not(:hover) .flip-icon {
-  animation: icon-pulse 2.8s ease-in-out infinite;
-}
-
-@keyframes icon-pulse {
-  0%, 100% { box-shadow: 0 0 12px rgba(255,42,42,0.22), 0 0 0 0 rgba(255,42,42,0.0); }
-  50%       { box-shadow: 0 0 18px rgba(255,42,42,0.42), 0 0 0 7px rgba(255,42,42,0.12); }
+.flip-card:hover .flip-icon {
+  transform: scale(1.08) rotate(-4deg);
+  border-color: rgba(212, 175, 55, 0.65);
+  background: rgba(212, 175, 55, 0.1);
 }
 
 .flip-title {
@@ -688,23 +707,24 @@ nav {
 
 .flip-hint {
   position: absolute;
-  bottom: 1rem;
+  bottom: 0.9rem;
   font-size: 0.7rem;
-  color: rgba(255, 110, 110, 0.55);
+  color: rgba(255, 255, 255, 0.35);
   display: flex;
   align-items: center;
   gap: 0.3rem;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
   transition: color 0.3s;
 }
 
 .flip-card:hover .flip-hint {
-  color: rgba(255, 130, 130, 0.9);
+  color: rgba(230, 195, 103, 0.85);
 }
 
 .flip-hint i {
   font-size: 0.65rem;
-  animation: hint-spin 3s linear infinite;
+  animation: hint-spin 4s linear infinite;
 }
 
 @keyframes hint-spin {
@@ -713,10 +733,9 @@ nav {
 
 /* ── ARKA YÜZ ── */
 .flip-back {
-  background: linear-gradient(145deg, #1b090b 0%, #120c0e 50%, #170709 100%);
-  border: 1.5px solid rgba(255, 48, 48, 0.78);
-  box-shadow: 0 0 22px rgba(255, 42, 42, 0.38),
-              inset 0 0 20px rgba(255, 42, 42, 0.14);
+  background: linear-gradient(155deg, #171518 0%, #101014 100%);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
   transform: rotateY(180deg);
   gap: 0.6rem;
   justify-content: space-between;
@@ -728,11 +747,10 @@ nav {
   content: '';
   position: absolute;
   top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, transparent, #ff2e2e, #ff7a7a, #ff2e2e, transparent);
-  box-shadow: 0 0 12px rgba(255, 46, 46, 0.85);
+  left: 15%;
+  right: 15%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #c0392b, #d4af37, transparent);
   border-radius: 20px 20px 0 0;
 }
 
