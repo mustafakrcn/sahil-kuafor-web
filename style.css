@@ -590,17 +590,48 @@ nav {
 
 /* ── ÖN YÜZ ── */
 .flip-front {
-  background: var(--color-bg-card);
-  border: 1px solid var(--color-border);
+  background: linear-gradient(145deg, #13090b 0%, #0a0a0d 55%, #17080a 100%);
+  border: 1.5px solid rgba(255, 42, 42, 0.52);
+  box-shadow: 0 0 14px rgba(255, 42, 42, 0.22),
+              inset 0 0 16px rgba(255, 42, 42, 0.08);
   gap: 1rem;
+  transition: border-color 0.35s ease, box-shadow 0.35s ease;
+}
+
+.flip-front::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 12%;
+  right: 12%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #ff2e2e, #ff7a7a, #ff2e2e, transparent);
+  box-shadow: 0 0 10px rgba(255, 46, 46, 0.85);
+  border-radius: 999px;
+}
+
+.flip-front::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 24%;
+  right: 24%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 46, 46, 0.6), transparent);
+}
+
+.flip-card:hover .flip-front {
+  border-color: rgba(255, 60, 60, 0.92);
+  box-shadow: 0 0 24px rgba(255, 42, 42, 0.48),
+              inset 0 0 22px rgba(255, 42, 42, 0.16);
 }
 
 /* Süzülen glow efekti */
 .flip-front-glow {
   position: absolute;
-  width: 140px;
-  height: 140px;
-  background: radial-gradient(circle, rgba(192,57,43,0.18) 0%, transparent 70%);
+  width: 155px;
+  height: 155px;
+  background: radial-gradient(circle, rgba(255, 42, 42, 0.22) 0%, transparent 70%);
   border-radius: 50%;
   top: 50%;
   left: 50%;
@@ -616,14 +647,16 @@ nav {
 .flip-icon {
   width: 62px;
   height: 62px;
-  background: rgba(192, 57, 43, 0.12);
-  border: 1px solid rgba(192, 57, 43, 0.3);
+  background: linear-gradient(145deg, rgba(255, 42, 42, 0.18), rgba(192, 57, 43, 0.08));
+  border: 1px solid rgba(255, 65, 65, 0.55);
+  box-shadow: 0 0 14px rgba(255, 42, 42, 0.26), inset 0 0 10px rgba(255, 42, 42, 0.12);
   border-radius: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 2rem;
-  color: var(--color-primary-light);
+  color: #ff5c5c;
+  text-shadow: 0 0 12px rgba(255, 46, 46, 0.55);
   position: relative;
   z-index: 1;
   transition: var(--transition);
@@ -635,8 +668,8 @@ nav {
 }
 
 @keyframes icon-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(192,57,43,0.0); }
-  50%       { box-shadow: 0 0 0 8px rgba(192,57,43,0.12); }
+  0%, 100% { box-shadow: 0 0 12px rgba(255,42,42,0.22), 0 0 0 0 rgba(255,42,42,0.0); }
+  50%       { box-shadow: 0 0 18px rgba(255,42,42,0.42), 0 0 0 7px rgba(255,42,42,0.12); }
 }
 
 .flip-title {
@@ -657,7 +690,7 @@ nav {
   position: absolute;
   bottom: 1rem;
   font-size: 0.7rem;
-  color: rgba(255,255,255,0.2);
+  color: rgba(255, 110, 110, 0.55);
   display: flex;
   align-items: center;
   gap: 0.3rem;
@@ -666,7 +699,7 @@ nav {
 }
 
 .flip-card:hover .flip-hint {
-  color: rgba(255,255,255,0.5);
+  color: rgba(255, 130, 130, 0.9);
 }
 
 .flip-hint i {
@@ -680,8 +713,10 @@ nav {
 
 /* ── ARKA YÜZ ── */
 .flip-back {
-  background: linear-gradient(135deg, #1a0a08 0%, #1c1414 50%, #120808 100%);
-  border: 1px solid rgba(192, 57, 43, 0.35);
+  background: linear-gradient(145deg, #1b090b 0%, #120c0e 50%, #170709 100%);
+  border: 1.5px solid rgba(255, 48, 48, 0.78);
+  box-shadow: 0 0 22px rgba(255, 42, 42, 0.38),
+              inset 0 0 20px rgba(255, 42, 42, 0.14);
   transform: rotateY(180deg);
   gap: 0.6rem;
   justify-content: space-between;
@@ -696,7 +731,8 @@ nav {
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, transparent, var(--color-primary), transparent);
+  background: linear-gradient(90deg, transparent, #ff2e2e, #ff7a7a, #ff2e2e, transparent);
+  box-shadow: 0 0 12px rgba(255, 46, 46, 0.85);
   border-radius: 20px 20px 0 0;
 }
 
