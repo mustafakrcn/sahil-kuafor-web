@@ -783,16 +783,91 @@ nav {
 @media (max-width: 860px) {
   .flip-grid {
     grid-template-columns: repeat(2, 1fr);
+    gap: 0.9rem;
   }
 }
 
-@media (max-width: 500px) {
-  .flip-grid {
-    grid-template-columns: 1fr;
+@media (max-width: 600px) {
+  .services {
+    padding: 2.5rem 0.75rem;
   }
+
+  .services > .section-header {
+    margin-bottom: 1.15rem;
+  }
+
+  .flip-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.65rem;
+  }
+
   .flip-card {
     aspect-ratio: unset;
-    min-height: 260px;
+    min-height: 185px;
+  }
+
+  .flip-front,
+  .flip-back {
+    border-radius: 14px;
+  }
+
+  .flip-front {
+    gap: 0.55rem;
+    padding: 0.85rem 0.55rem;
+  }
+
+  .flip-icon {
+    width: 42px;
+    height: 42px;
+    font-size: 1.3rem;
+    border-radius: 11px;
+  }
+
+  .flip-title {
+    font-size: clamp(0.88rem, 3.6vw, 1.05rem);
+    line-height: 1.2;
+  }
+
+  .flip-hint {
+    bottom: 0.5rem;
+    font-size: 0.6rem;
+  }
+
+  .flip-back {
+    gap: 0.35rem;
+    padding: 0.7rem 0.55rem;
+  }
+
+  .flip-back-icon {
+    display: none;
+  }
+
+  .flip-desc {
+    font-size: 0.72rem;
+    line-height: 1.32;
+  }
+
+  .flip-meta {
+    gap: 0.35rem;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .flip-meta-item {
+    padding: 0.22rem 0.45rem;
+    gap: 0.25rem;
+    border-radius: 6px;
+  }
+
+  .flip-meta-item i,
+  .flip-meta-item span {
+    font-size: 0.7rem;
+  }
+
+  .flip-cta {
+    font-size: 0.74rem;
+    padding: 0.42rem 0.5rem;
+    border-radius: 8px;
   }
 }
 
