@@ -221,10 +221,11 @@ nav {
 
 .logo-text {
   font-family: var(--font-display);
-  font-size: 2rem;
+  font-size: clamp(1.9rem, 2.3vw, 2.55rem);
   font-weight: 700;
   color: var(--color-white);
   letter-spacing: 0.3px;
+  white-space: nowrap;
 }
 
 .nav-links {
@@ -1514,6 +1515,10 @@ textarea {
    RESPONSIVE — TABLET (max 1024px)
    ========================================== */
 @media (max-width: 1024px) {
+  .logo-text {
+    font-size: clamp(1.45rem, 2.1vw, 1.85rem);
+  }
+
   .contact-wrapper {
     grid-template-columns: 1fr;
   }
@@ -1544,7 +1549,7 @@ textarea {
   }
 
   .logo-text {
-    font-size: 1.35rem;
+    font-size: clamp(1.45rem, 5.2vw, 1.9rem);
   }
 
   /* Hamburger menü */
@@ -1657,7 +1662,7 @@ textarea {
   }
 
   .logo-text {
-    font-size: 1.15rem;
+    font-size: clamp(1.32rem, 5.5vw, 1.62rem);
   }
 
   .hero-cta {
