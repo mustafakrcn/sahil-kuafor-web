@@ -205,6 +205,7 @@ nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .logo {
@@ -212,20 +213,24 @@ nav {
   align-items: center;
   gap: 0.6rem;
   text-decoration: none;
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .logo-icon {
   font-size: 3.2rem;
   line-height: 1;
+  flex-shrink: 0;
 }
 
 .logo-text {
   font-family: var(--font-display);
-  font-size: clamp(1.9rem, 2.3vw, 2.55rem);
+  font-size: clamp(1.75rem, 2.2vw, 2.5rem);
   font-weight: 700;
   color: var(--color-white);
   letter-spacing: 0.3px;
   white-space: nowrap;
+  min-width: 0;
 }
 
 .nav-links {
@@ -297,6 +302,7 @@ nav {
   padding: 8px;
   border-radius: 8px;
   transition: var(--transition);
+  flex-shrink: 0;
 }
 
 .hamburger:hover {
@@ -1466,44 +1472,19 @@ textarea {
    RESPONSIVE — TABLET (max 1024px)
    ========================================== */
 @media (max-width: 1024px) {
-  .logo-text {
-    font-size: clamp(1.45rem, 2.1vw, 1.85rem);
-  }
-
-  .contact-wrapper {
-    grid-template-columns: 1fr;
-  }
-
-  .footer-content {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .footer-brand {
-    grid-column: 1 / -1;
-  }
-}
-
-/* ==========================================
-   RESPONSIVE — MOBILE (max 768px)
-   ========================================== */
-@media (max-width: 768px) {
-  :root {
-    --nav-height: 65px;
-  }
-
   nav {
-    padding: 0 0.9rem;
+    padding: 0 1.25rem;
   }
 
   .logo-icon {
-    font-size: 1.85rem;
+    font-size: 2.1rem;
   }
 
   .logo-text {
-    font-size: clamp(1.45rem, 5.2vw, 1.9rem);
+    font-size: clamp(1.4rem, 4vw, 2.05rem);
   }
 
-  /* Hamburger menü */
+  /* Tablet ve mobilde hamburger menüye geçerek yazı çakışmasını önle */
   .hamburger {
     display: flex;
   }
@@ -1538,6 +1519,39 @@ textarea {
   .nav-link[href="#randevu"] {
     margin-top: 0.25rem;
     text-align: center;
+  }
+
+  .contact-wrapper {
+    grid-template-columns: 1fr;
+  }
+
+  .footer-content {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .footer-brand {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ==========================================
+   RESPONSIVE — MOBILE (max 768px)
+   ========================================== */
+@media (max-width: 768px) {
+  :root {
+    --nav-height: 65px;
+  }
+
+  nav {
+    padding: 0 0.85rem;
+  }
+
+  .logo-icon {
+    font-size: 1.75rem;
+  }
+
+  .logo-text {
+    font-size: clamp(1.25rem, 4.6vw, 1.85rem);
   }
 
   /* Hero */
@@ -1602,18 +1616,19 @@ textarea {
 @media (max-width: 480px) {
   nav {
     padding: 0 0.65rem;
-  }
-
-  .logo {
     gap: 0.4rem;
   }
 
+  .logo {
+    gap: 0.35rem;
+  }
+
   .logo-icon {
-    font-size: 1.5rem;
+    font-size: 1.45rem;
   }
 
   .logo-text {
-    font-size: clamp(1.32rem, 5.5vw, 1.62rem);
+    font-size: clamp(1.1rem, 4.7vw, 1.48rem);
   }
 
   .hero-cta {
