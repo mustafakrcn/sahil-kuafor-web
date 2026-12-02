@@ -336,8 +336,9 @@ nav {
    ========================================== */
 .hero {
   position: relative;
-  height: 100vh;
-  min-height: 650px;
+  height: auto;
+  min-height: 100svh;
+  padding: calc(var(--nav-height) + 2.5rem) 0 4.5rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -363,7 +364,8 @@ nav {
   text-align: center;
   padding: 0 1.5rem;
   max-width: 1000px;
-  margin-top: 8vh;
+  width: 100%;
+  margin-top: 0;
 }
 
 .hero-eyebrow {
@@ -1476,12 +1478,20 @@ textarea {
     padding: 0 1.25rem;
   }
 
+  .logo {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+  }
+
   .logo-icon {
-    font-size: 2.1rem;
+    font-size: clamp(22px, 3.5vw, 32px);
   }
 
   .logo-text {
-    font-size: clamp(1.4rem, 4vw, 2.05rem);
+    font-size: clamp(20px, 4vw, 32px);
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* Tablet ve mobilde hamburger menüye geçerek yazı çakışmasını önle */
@@ -1547,11 +1557,11 @@ textarea {
   }
 
   .logo-icon {
-    font-size: 1.75rem;
+    font-size: clamp(20px, 4.5vw, 28px);
   }
 
   .logo-text {
-    font-size: clamp(1.25rem, 4.6vw, 1.85rem);
+    font-size: clamp(19px, 5vw, 28px);
   }
 
   /* Hero */
@@ -1624,16 +1634,21 @@ textarea {
   }
 
   .logo-icon {
-    font-size: 1.45rem;
+    font-size: clamp(18px, 4.8vw, 24px);
   }
 
   .logo-text {
-    font-size: clamp(1.1rem, 4.7vw, 1.48rem);
+    font-size: clamp(17px, 5.1vw, 22px);
+  }
+
+  .hero {
+    padding: calc(var(--nav-height) + 1.5rem) 0 4rem;
   }
 
   .hero-cta {
     flex-direction: column;
     align-items: center;
+    margin-bottom: 2rem;
   }
 
   .btn {
