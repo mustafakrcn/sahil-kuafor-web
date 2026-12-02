@@ -154,4 +154,25 @@ document.addEventListener('DOMContentLoaded', () => {
     yearEl.textContent = new Date().getFullYear().toString();
   }
 
+  // ──────────────────────────────────────────
+  // 9. Hizmet Kartları — Üzerine Gelince / Dokununca Açık Kalma
+  // ──────────────────────────────────────────
+  const flipCards = document.querySelectorAll('.flip-card');
+  flipCards.forEach(card => {
+    let lastHoverOpenAt = 0;
+
+    card.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'mouse' && !card.classList.contains('flipped')) {
+        card.classList.add('flipped');
+        lastHoverOpenAt = Date.now();
+      }
+    });
+
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('.flip-cta')) return;
+      if (Date.now() - lastHoverOpenAt < 350) return;
+      card.classList.toggle('flipped');
+    });
+  });
+
 });
