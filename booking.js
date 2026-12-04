@@ -51,14 +51,94 @@ function setMinDate() {
 }
 setMinDate();
 
-/* ──── Hizmetleri DB'den çek ve formu doldur ────
+/* ──── Hizmet Kartları Yardımcıları ──── */
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getServiceIcon(name) {
+  const n = (name || '').toLowerCase();
+  if (n.includes('sakal')) return 'fas fa-user-check';
+  if (n.includes('boya')) return 'fas fa-palette';
+  if (n.includes('yüz') || n.includes('maske') || n.includes('cilt')) return 'fas fa-spa';
+  if (n.includes('fön') || n.includes('şekillendirme')) return 'fas fa-wind';
+  if (n.includes('masaj')) return 'fas fa-hand-sparkles';
+  if (n.includes('saç') || n.includes('kesim')) return 'fas fa-cut';
+  return 'fas fa-scissors';
+}
+
+function formatServiceTitle(name) {
+  const raw = String(name || '').trim();
+  const ampIdx = raw.indexOf('&');
+  if (ampIdx > 0) {
+    const first = escapeHtml(raw.slice(0, ampIdx).trim());
+    const rest = escapeHtml(raw.slice(ampIdx).trim());
+    return `${first}<br><span>${rest}</span>`;
+  }
+  const parts = raw.split(/\s+/);
+  if (parts.length > 1) {
+    const last = escapeHtml(parts.pop());
+    return `${escapeHtml(parts.join(' '))}<br><span>${last}</span>`;
+  }
+  return escapeHtml(raw);
+}
+
+function renderServiceCards(services) {
+  const flipGrid = document.querySelector('#hizmetler .flip-grid');
+  if (!flipGrid || !services || services.length === 0) return;
+
+  flipGrid.innerHTML = services.map(svc => {
+    const icon = getServiceIcon(svc.name);
+    const titleHtml = formatServiceTitle(svc.name);
+    const desc = svc.description && svc.description.trim()
+      ? escapeHtml(svc.description.trim())
+      : 'Profesyonel bakım ve uzman dokunuşlarla size özel hizmet.';
+    const duration = svc.duration_min ? `${svc.duration_min} dk` : '30 dk';
+    const price = svc.price != null ? `₺${svc.price}` : '—';
+    const safeName = escapeHtml(svc.name);
+
+    return `
+      <div class="flip-card" data-service="${safeName}">
+        <div class="flip-inner">
+          <div class="flip-front">
+            <div class="flip-front-glow"></div>
+            <div class="flip-icon"><i class="${icon}"></i></div>
+            <h3 class="flip-title">${titleHtml}</h3>
+            <div class="flip-hint"><i class="fas fa-sync-alt"></i> Fiyat &amp; Detay</div>
+          </div>
+          <div class="flip-back">
+            <div class="flip-back-icon"><i class="${icon}"></i></div>
+            <p class="flip-desc">${desc}</p>
+            <div class="flip-meta">
+              <div class="flip-meta-item">
+                <i class="fas fa-clock"></i>
+                <span>${duration}</span>
+              </div>
+              <div class="flip-meta-item">
+                <i class="fas fa-tag"></i>
+                <span>${price}</span>
+              </div>
+            </div>
+            <a href="#randevu" class="flip-cta" data-service="${safeName}">Randevu Al</a>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+/* ──── Hizmetleri DB'den çek ve formu + kartları doldur ────
    is_active=true olanları sort_order'a göre sıralar.
    DURATION_MAP'i de DB verileriyle günceller. */
 async function loadServicesFromDB() {
   try {
     const { data: services, error } = await supabaseClient
       .from('services')
-      .select('id, name, price, duration_min, is_active, sort_order')
+      .select('id, name, description, price, duration_min, is_active, sort_order')
       .eq('is_active', true)
       .order('sort_order', { ascending: true });
 
@@ -81,7 +161,10 @@ async function loadServicesFromDB() {
       serviceSelect.appendChild(opt);
     });
 
-    console.log(`[loadServices] ✅ ${services.length} aktif hizmet yüklendi.`);
+    /* Hizmet kartlarını da DB verileriyle senkronize et */
+    renderServiceCards(services);
+
+    console.log(`[loadServices] ✅ ${services.length} aktif hizmet ve kartlar yüklendi.`);
   } catch (err) {
     console.warn('[loadServices] Hata:', err);
   }

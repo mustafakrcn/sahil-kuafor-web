@@ -155,24 +155,40 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ──────────────────────────────────────────
-  // 9. Hizmet Kartları — Üzerine Gelince / Dokununca Açık Kalma
+  // 9. Hizmet Kartları — Dinamik Delegation (Açık Kalma + Hizmet Seçimi)
   // ──────────────────────────────────────────
-  const flipCards = document.querySelectorAll('.flip-card');
-  flipCards.forEach(card => {
-    let lastHoverOpenAt = 0;
+  const flipGrid = document.querySelector('#hizmetler .flip-grid');
+  if (flipGrid) {
+    const hoverOpenTimes = new WeakMap();
 
-    card.addEventListener('pointerenter', (e) => {
-      if (e.pointerType === 'mouse' && !card.classList.contains('flipped')) {
+    flipGrid.addEventListener('pointerover', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const card = e.target.closest('.flip-card');
+      if (!card || card.contains(e.relatedTarget)) return;
+      if (!card.classList.contains('flipped')) {
         card.classList.add('flipped');
-        lastHoverOpenAt = Date.now();
+        hoverOpenTimes.set(card, Date.now());
       }
     });
 
-    card.addEventListener('click', (e) => {
-      if (e.target.closest('.flip-cta')) return;
-      if (Date.now() - lastHoverOpenAt < 350) return;
+    flipGrid.addEventListener('click', (e) => {
+      const cta = e.target.closest('.flip-cta');
+      if (cta) {
+        const svcName = cta.getAttribute('data-service');
+        const serviceEl = document.getElementById('service');
+        if (svcName && serviceEl) {
+          serviceEl.value = svcName;
+          serviceEl.dispatchEvent(new Event('change'));
+        }
+        return;
+      }
+
+      const card = e.target.closest('.flip-card');
+      if (!card) return;
+      const openedAt = hoverOpenTimes.get(card) || 0;
+      if (Date.now() - openedAt < 350) return;
       card.classList.toggle('flipped');
     });
-  });
+  }
 
 });
