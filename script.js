@@ -27,7 +27,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const hamburgerBtn = document.getElementById('hamburgerBtn');
   const navLinks     = document.getElementById('navLinks');
 
-  hamburgerBtn.addEventListener('click', () => {
+  function closeMobileMenu() {
+    navLinks.classList.remove('open');
+    hamburgerBtn.classList.remove('active');
+    hamburgerBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  hamburgerBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
     const isOpen = navLinks.classList.toggle('open');
     hamburgerBtn.classList.toggle('active', isOpen);
     hamburgerBtn.setAttribute('aria-expanded', isOpen);
@@ -35,11 +42,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Nav link'e tıklayınca mobil menüyü kapat
   navLinks.querySelectorAll('.nav-link').forEach(link => {
-    link.addEventListener('click', () => {
-      navLinks.classList.remove('open');
-      hamburgerBtn.classList.remove('active');
-      hamburgerBtn.setAttribute('aria-expanded', 'false');
-    });
+    link.addEventListener('click', closeMobileMenu);
+  });
+
+  // Dışarıya tıklayınca veya Escape'e basınca mobil menüyü kapat
+  document.addEventListener('click', (e) => {
+    if (navLinks.classList.contains('open') && !navbar.contains(e.target)) {
+      closeMobileMenu();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && navLinks.classList.contains('open')) {
+      closeMobileMenu();
+    }
   });
 
 
