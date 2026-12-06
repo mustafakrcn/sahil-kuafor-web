@@ -92,6 +92,11 @@ function renderServiceCards(services) {
   const flipGrid = document.querySelector('#hizmetler .flip-grid');
   if (!flipGrid || !services || services.length === 0) return;
 
+  const count = services.length;
+  const cols = count === 1 ? '1' : (count === 2 || count === 4) ? '2' : '3';
+  flipGrid.setAttribute('data-count', String(count));
+  flipGrid.setAttribute('data-cols', cols);
+
   flipGrid.innerHTML = services.map(svc => {
     const isActive = svc.is_active !== false;
     const icon = getServiceIcon(svc.name);

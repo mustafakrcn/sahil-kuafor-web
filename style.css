@@ -547,10 +547,11 @@ nav {
   margin-bottom: 1.5rem;
 }
 
-/* Grid — 3 sütun, tam ekrana yayılır */
+/* Esnek ızgara — her kart sayısında son satırı ortalar */
 .flip-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 1.15rem;
   max-width: var(--max-width);
   margin: 0 auto;
@@ -559,10 +560,22 @@ nav {
 
 /* ── Flip Card Wrapper ── */
 .flip-card {
+  flex: 0 1 calc((100% - 2.3rem) / 3);
+  max-width: calc((100% - 2.3rem) / 3);
   aspect-ratio: 4 / 3;
   perspective: 1000px;
   cursor: pointer;
   counter-increment: service-card;
+}
+
+.flip-grid[data-cols="2"] .flip-card {
+  flex: 0 1 calc((100% - 1.15rem) / 2);
+  max-width: 420px;
+}
+
+.flip-grid[data-cols="1"] .flip-card {
+  flex: 0 1 420px;
+  max-width: 420px;
 }
 
 
@@ -900,8 +913,16 @@ nav {
 /* ── Responsive ── */
 @media (max-width: 860px) {
   .flip-grid {
-    grid-template-columns: repeat(2, 1fr);
     gap: 0.9rem;
+  }
+  .flip-card,
+  .flip-grid[data-cols="2"] .flip-card {
+    flex: 0 1 calc((100% - 0.9rem) / 2);
+    max-width: calc((100% - 0.9rem) / 2);
+  }
+  .flip-grid[data-cols="1"] .flip-card {
+    flex: 0 1 380px;
+    max-width: 380px;
   }
 }
 
@@ -915,13 +936,22 @@ nav {
   }
 
   .flip-grid {
-    grid-template-columns: repeat(2, 1fr);
     gap: 0.65rem;
   }
 
-  .flip-card {
+  .flip-card,
+  .flip-grid[data-cols="2"] .flip-card {
+    flex: 0 1 calc((100% - 0.65rem) / 2);
+    max-width: calc((100% - 0.65rem) / 2);
     aspect-ratio: unset;
     min-height: 185px;
+  }
+
+  .flip-grid[data-cols="1"] .flip-card {
+    flex: 0 1 100%;
+    max-width: 320px;
+    aspect-ratio: unset;
+    min-height: 195px;
   }
 
   .flip-front,
