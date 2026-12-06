@@ -200,3 +200,65 @@ export function useAdminAppointmentNotifications() {
     };
   }, []);
 }
+
+/* ─── Yaklaşan onaylı randevular için yerel hatırlatıcı planla ─── */
+export interface UpcomingReminderItem {
+  id: string;
+  start_at: string;
+  customer_name: string;
+  service_name: string;
+}
+
+export async function scheduleUpcomingAdminReminders(appts: UpcomingReminderItem[]) {
+  if (IS_EXPO_GO) return;
+
+  try {
+    const Notifications = await import('expo-notifications');
+
+    // Eski admin hatırlatıcılarını temizle
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    await Promise.all(
+      scheduled
+        .filter((n) => n.identifier?.startsWith('admin-reminder-'))
+        .map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier))
+    );
+
+    const now = Date.now();
+    const horizon = now + 48 * 60 * 60 * 1000; // Önümüzdeki 48 saat
+
+    const offsets = [
+      { mins: 30, label: '30 dk kaldı' },
+      { mins: 10, label: '10 dk kaldı' },
+    ];
+
+    for (const appt of appts) {
+      const startMs = new Date(appt.start_at).getTime();
+      if (Number.isNaN(startMs) || startMs <= now || startMs > horizon) continue;
+
+      const d = new Date(appt.start_at);
+      const timeStr = `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+
+      for (const offset of offsets) {
+        const triggerMs = startMs - offset.mins * 60 * 1000;
+        if (triggerMs <= now + 5000) continue;
+
+        await Notifications.scheduleNotificationAsync({
+          identifier: `admin-reminder-${appt.id}-${offset.mins}`,
+          content: {
+            title: `⏰ Randevuya ${offset.label} (${timeStr})`,
+            body: `${appt.customer_name} — ${appt.service_name}`,
+            sound: 'default',
+            data: { appointmentId: appt.id },
+            ...(Platform.OS === 'android' ? { channelId: 'appointments' } : {}),
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DATE,
+            date: new Date(triggerMs),
+          },
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('[AdminReminder] Hatırlatıcı planlanamadı:', err);
+  }
+}

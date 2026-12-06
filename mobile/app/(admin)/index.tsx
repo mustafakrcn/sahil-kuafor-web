@@ -7,9 +7,10 @@ import { useRouter } from 'expo-router';
 import {
   Calendar, Scissors, ChevronRight, LogOut, Settings,
   Bell, TrendingUp, DollarSign, Clock,
-  AlertCircle, BarChart2, CalendarClock, Sparkles,
+  AlertCircle, BarChart2, CalendarClock, BellRing, CheckCircle2,
 } from 'lucide-react-native';
 import { supabase } from '../../lib/supabase';
+import { scheduleUpcomingAdminReminders } from '../../hooks/usePushNotifications';
 import { LinearGradient } from 'expo-linear-gradient';
 
 const { width } = Dimensions.get('window');
@@ -25,17 +26,6 @@ const TEXT_MUT  = '#71717a';
 const CARD_BG   = '#141418';
 const CARD_BDR  = 'rgba(255,255,255,0.09)';
 
-interface Stats {
-  pending: number;
-  todayTotal: number;
-  confirmedToday: number;
-  tomorrowTotal: number;
-  tomorrowConfirmed: number;
-  weekTotal: number;
-  todayRevenue: number;
-  weekRevenue: number;
-}
-
 interface AppointmentItem {
   id: string;
   start_at: string;
@@ -48,19 +38,11 @@ interface AppointmentItem {
 
 export default function AdminDashboard() {
   const router = useRouter();
-  const [stats, setStats] = useState<Stats>({
-    pending: 0,
-    todayTotal: 0,
-    confirmedToday: 0,
-    tomorrowTotal: 0,
-    tomorrowConfirmed: 0,
-    weekTotal: 0,
-    todayRevenue: 0,
-    weekRevenue: 0,
-  });
-  const [todayAppts, setTodayAppts] = useState<AppointmentItem[]>([]);
-  const [tomorrowAppts, setTomorrowAppts] = useState<AppointmentItem[]>([]);
-  const [activeDayTab, setActiveDayTab] = useState<'today' | 'tomorrow'>('today');
+  const [pendingCount, setPendingCount] = useState(0);
+  const [rangeAppts, setRangeAppts] = useState<AppointmentItem[]>([]);
+  const [activeDayTab, setActiveDayTab] = useState<'today' | 'tomorrow' | 'week'>('today');
+  const [onlyUpcomingConfirmed, setOnlyUpcomingConfirmed] = useState(true);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -71,12 +53,17 @@ export default function AdminDashboard() {
     fetchAll();
 
     const channel = supabase
-      .channel('admin-dash-v4')
+      .channel('admin-dash-v5')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'appointments' }, () => fetchAll())
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'appointments' }, () => fetchAll())
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    const timer = setInterval(() => setNowMs(Date.now()), 30000);
+
+    return () => {
+      supabase.removeChannel(channel);
+      clearInterval(timer);
+    };
   }, []);
 
   const mapAppts = (rows: any[]): AppointmentItem[] =>
@@ -91,67 +78,46 @@ export default function AdminDashboard() {
     }));
 
   const fetchAll = async () => {
-    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
-    const todayEnd   = new Date(); todayEnd.setHours(23, 59, 59, 999);
+    const now = new Date();
+    const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0);
+    const tomorrowEnd = new Date(todayStart); tomorrowEnd.setDate(tomorrowEnd.getDate() + 1); tomorrowEnd.setHours(23, 59, 59, 999);
 
-    const tomorrowStart = new Date(todayStart); tomorrowStart.setDate(tomorrowStart.getDate() + 1);
-    const tomorrowEnd   = new Date(todayEnd);   tomorrowEnd.setDate(tomorrowEnd.getDate() + 1);
-
-    const weekStart  = new Date();
-    const dayOfWeek  = weekStart.getDay();
-    const diffToMon  = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const weekStart = new Date(todayStart);
+    const dayOfWeek = weekStart.getDay();
+    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
     weekStart.setDate(weekStart.getDate() + diffToMon);
     weekStart.setHours(0, 0, 0, 0);
+
     const weekEnd = new Date(weekStart);
     weekEnd.setDate(weekEnd.getDate() + 6);
     weekEnd.setHours(23, 59, 59, 999);
 
-    const [
-      pendingRes,
-      todayApptData,
-      tomorrowApptData,
-      weekRes,
-      weekApptData,
-    ] = await Promise.all([
+    const fetchStart = weekStart < todayStart ? weekStart : todayStart;
+    const fetchEnd = tomorrowEnd > weekEnd ? tomorrowEnd : weekEnd;
+
+    const [pendingRes, apptsRes] = await Promise.all([
       supabase.from('appointments').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
-      supabase.from('appointments')
+      supabase
+        .from('appointments')
         .select('id, start_at, end_at, status, customer_name, service:services(name, price)')
-        .gte('start_at', todayStart.toISOString()).lte('start_at', todayEnd.toISOString())
+        .gte('start_at', fetchStart.toISOString())
+        .lte('start_at', fetchEnd.toISOString())
         .order('start_at'),
-      supabase.from('appointments')
-        .select('id, start_at, end_at, status, customer_name, service:services(name, price)')
-        .gte('start_at', tomorrowStart.toISOString()).lte('start_at', tomorrowEnd.toISOString())
-        .order('start_at'),
-      supabase.from('appointments').select('*', { count: 'exact', head: true })
-        .gte('start_at', weekStart.toISOString()).lte('start_at', weekEnd.toISOString())
-        .neq('status', 'cancelled'),
-      supabase.from('appointments')
-        .select('service:services(price)').eq('status', 'completed')
-        .gte('start_at', weekStart.toISOString()).lte('start_at', weekEnd.toISOString()),
     ]);
 
-    const todayRows    = (todayApptData.data ?? []).filter((a: any) => a.status !== 'cancelled');
-    const tomorrowRows = (tomorrowApptData.data ?? []).filter((a: any) => a.status !== 'cancelled');
-
-    const todayCompleted = (todayApptData.data ?? []).filter((a: any) => a.status === 'completed');
-    const todayRev = todayCompleted.reduce((s: number, a: any) => s + (a.service?.price ?? 0), 0);
-    const weekRev  = (weekApptData.data ?? []).reduce((s: number, a: any) => s + (a.service?.price ?? 0), 0);
-
-    setStats({
-      pending: pendingRes.count ?? 0,
-      todayTotal: todayRows.length,
-      confirmedToday: todayRows.filter((a: any) => a.status === 'confirmed').length,
-      tomorrowTotal: tomorrowRows.length,
-      tomorrowConfirmed: tomorrowRows.filter((a: any) => a.status === 'confirmed').length,
-      weekTotal: weekRes.count ?? 0,
-      todayRevenue: todayRev,
-      weekRevenue: weekRev,
-    });
-
-    setTodayAppts(mapAppts(todayApptData.data ?? []));
-    setTomorrowAppts(mapAppts(tomorrowApptData.data ?? []));
+    const mapped = mapAppts(apptsRes.data ?? []);
+    setPendingCount(pendingRes.count ?? 0);
+    setRangeAppts(mapped);
+    setNowMs(Date.now());
     setLoading(false);
     setRefreshing(false);
+
+    // Onaylı ve saati henüz gelmemiş randevular için yerel hatırlatıcı bildirimlerini kur
+    const currentMs = Date.now();
+    const upcomingConfirmed = mapped.filter(
+      (a) => a.status === 'confirmed' && new Date(a.start_at).getTime() > currentMs
+    );
+    scheduleUpcomingAdminReminders(upcomingConfirmed);
 
     Animated.parallel([
       Animated.timing(fadeAnim,  { toValue: 1, duration: 400, useNativeDriver: true }),
@@ -171,23 +137,82 @@ export default function AdminDashboard() {
     return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
   };
 
-  const nextUpAppt = useMemo(() => {
-    const now = Date.now();
-    return todayAppts.find(
-      (a) =>
-        (a.status === 'confirmed' || a.status === 'pending') &&
-        new Date(a.end_at).getTime() > now
-    );
-  }, [todayAppts]);
+  const formatDayShort = (iso: string) => {
+    const d = new Date(iso);
+    return d.toLocaleDateString('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' });
+  };
 
-  const getNextCountdown = (startIso: string) => {
-    const diffMin = Math.round((new Date(startIso).getTime() - Date.now()) / 60000);
-    if (diffMin <= 0) return 'Şu an sırada';
-    if (diffMin < 60) return `${diffMin} dk sonra`;
+  const getRemainingLabel = (startIso: string) => {
+    const diffMin = Math.round((new Date(startIso).getTime() - nowMs) / 60000);
+    if (diffMin <= 0) return 'Başladı';
+    if (diffMin < 60) return `${diffMin} dk kaldı`;
     const h = Math.floor(diffMin / 60);
     const m = diffMin % 60;
-    return m > 0 ? `${h} sa ${m} dk sonra` : `${h} saat sonra`;
+    if (h < 24) return m > 0 ? `${h} sa ${m} dk` : `${h} saat`;
+    const days = Math.floor(h / 24);
+    return `${days} gün`;
   };
+
+  /* ─── Tarih sınırları & Özet Hesaplamaları ─── */
+  const computed = useMemo(() => {
+    const now = new Date(nowMs);
+    const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0);
+    const todayEnd   = new Date(now); todayEnd.setHours(23, 59, 59, 999);
+
+    const tomorrowStart = new Date(todayStart); tomorrowStart.setDate(tomorrowStart.getDate() + 1);
+    const tomorrowEnd   = new Date(todayEnd);   tomorrowEnd.setDate(tomorrowEnd.getDate() + 1);
+
+    const weekStart = new Date(todayStart);
+    const dayOfWeek = weekStart.getDay();
+    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    weekStart.setDate(weekStart.getDate() + diffToMon);
+    weekStart.setHours(0, 0, 0, 0);
+    const weekEnd = new Date(weekStart);
+    weekEnd.setDate(weekEnd.getDate() + 6);
+    weekEnd.setHours(23, 59, 59, 999);
+
+    const inRange = (a: AppointmentItem, start: Date, end: Date) => {
+      const t = new Date(a.start_at).getTime();
+      return t >= start.getTime() && t <= end.getTime();
+    };
+    const isUpcomingConfirmed = (a: AppointmentItem) =>
+      a.status === 'confirmed' && new Date(a.start_at).getTime() > nowMs;
+
+    const todayAll    = rangeAppts.filter((a) => inRange(a, todayStart, todayEnd) && a.status !== 'cancelled');
+    const tomorrowAll = rangeAppts.filter((a) => inRange(a, tomorrowStart, tomorrowEnd) && a.status !== 'cancelled');
+    const weekAll     = rangeAppts.filter((a) => inRange(a, weekStart, weekEnd) && a.status !== 'cancelled');
+
+    const todayConfirmedUpcoming    = todayAll.filter(isUpcomingConfirmed);
+    const tomorrowConfirmedUpcoming = tomorrowAll.filter(isUpcomingConfirmed);
+    const weekConfirmedUpcoming     = weekAll.filter(isUpcomingConfirmed);
+
+    // Önümüzdeki 2 saat (120 dk) içinde başlayacak onaylı randevular (Bildirim Bandı)
+    const soonLimit = nowMs + 120 * 60 * 1000;
+    const soonAlerts = rangeAppts.filter((a) => {
+      const t = new Date(a.start_at).getTime();
+      return a.status === 'confirmed' && t > nowMs && t <= soonLimit;
+    });
+
+    const todayRevenue = todayAll
+      .filter((a) => a.status === 'completed')
+      .reduce((s, a) => s + a.service_price, 0);
+    const weekRevenue = weekAll
+      .filter((a) => a.status === 'completed')
+      .reduce((s, a) => s + a.service_price, 0);
+
+    return {
+      todayAll,
+      tomorrowAll,
+      weekAll,
+      todayConfirmedUpcoming,
+      tomorrowConfirmedUpcoming,
+      weekConfirmedUpcoming,
+      todayConfirmedTotal: todayAll.filter((a) => a.status === 'confirmed').length,
+      soonAlerts,
+      todayRevenue,
+      weekRevenue,
+    };
+  }, [rangeAppts, nowMs]);
 
   const statusMap: Record<string, { label: string; color: string; bg: string }> = {
     pending:   { label: 'Bekliyor',   color: AMBER,    bg: 'rgba(245,158,11,0.14)' },
@@ -197,7 +222,16 @@ export default function AdminDashboard() {
     no_show:   { label: 'Gelmedi',    color: TEXT_SEC, bg: 'rgba(161,161,170,0.14)' },
   };
 
-  const displayedAppts = activeDayTab === 'today' ? todayAppts : tomorrowAppts;
+  const displayedAppts = useMemo(() => {
+    if (onlyUpcomingConfirmed) {
+      if (activeDayTab === 'today') return computed.todayConfirmedUpcoming;
+      if (activeDayTab === 'tomorrow') return computed.tomorrowConfirmedUpcoming;
+      return computed.weekConfirmedUpcoming;
+    }
+    if (activeDayTab === 'today') return computed.todayAll;
+    if (activeDayTab === 'tomorrow') return computed.tomorrowAll;
+    return computed.weekAll;
+  }, [activeDayTab, onlyUpcomingConfirmed, computed]);
 
   if (loading) {
     return (
@@ -213,6 +247,8 @@ export default function AdminDashboard() {
     );
   }
 
+  const primarySoon = computed.soonAlerts[0];
+
   return (
     <ScrollView
       style={styles.container}
@@ -225,11 +261,11 @@ export default function AdminDashboard() {
         <LinearGradient colors={['#1c0d0d', '#111115']} style={styles.header}>
           <View style={{ flex: 1 }}>
             <Text style={styles.headerDate}>
-              {new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })}
+              {new Date(nowMs).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })}
             </Text>
             <Text style={styles.headerTitle}>Hoş Geldin, Tuğrul Usta</Text>
             <Text style={styles.headerSub}>
-              Bugün {stats.todayTotal} • Yarın {stats.tomorrowTotal} randevun var
+              Bugün {computed.todayConfirmedUpcoming.length} • Yarın {computed.tomorrowConfirmedUpcoming.length} • Hafta {computed.weekConfirmedUpcoming.length} onaylı bekliyor
             </Text>
           </View>
           <TouchableOpacity
@@ -242,8 +278,53 @@ export default function AdminDashboard() {
         </LinearGradient>
       </Animated.View>
 
+      {/* Yaklaşan Randevu Hatırlatıcısı (Bildirim Tarzı — Önümüzdeki 2 saat) */}
+      {primarySoon && (
+        <Animated.View style={{ opacity: fadeAnim }}>
+          <TouchableOpacity
+            onPress={() => router.push('/(admin)/appointments')}
+            activeOpacity={0.88}
+            style={styles.reminderWrap}
+          >
+            <LinearGradient colors={['#0f291e', '#0a1913']} style={styles.reminderCard}>
+              <View style={styles.reminderTop}>
+                <View style={styles.reminderBadge}>
+                  <BellRing color={GREEN} size={14} />
+                  <Text style={styles.reminderBadgeText}>YAKLAŞAN RANDEVU HATIRLATICISI</Text>
+                </View>
+                <View style={styles.reminderTimerPill}>
+                  <Text style={styles.reminderTimerText}>{getRemainingLabel(primarySoon.start_at)}</Text>
+                </View>
+              </View>
+
+              <View style={styles.reminderBody}>
+                <View style={styles.reminderTimeBox}>
+                  <Text style={styles.reminderTime}>{formatTime(primarySoon.start_at)}</Text>
+                  <Text style={styles.reminderTimeEnd}>{formatTime(primarySoon.end_at)}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.reminderName}>{primarySoon.customer_name}</Text>
+                  <Text style={styles.reminderService}>{primarySoon.service_name}</Text>
+                </View>
+                {primarySoon.service_price > 0 && (
+                  <Text style={styles.reminderPrice}>₺{primarySoon.service_price}</Text>
+                )}
+              </View>
+
+              {computed.soonAlerts.length > 1 && (
+                <View style={styles.reminderMoreRow}>
+                  <Text style={styles.reminderMoreText}>
+                    Sonraki: {computed.soonAlerts.slice(1, 3).map((a) => `${formatTime(a.start_at)} ${a.customer_name}`).join('  •  ')}
+                  </Text>
+                </View>
+              )}
+            </LinearGradient>
+          </TouchableOpacity>
+        </Animated.View>
+      )}
+
       {/* Onay Bekleyen Uyarı */}
-      {stats.pending > 0 && (
+      {pendingCount > 0 && (
         <Animated.View style={{ opacity: fadeAnim }}>
           <TouchableOpacity
             onPress={() => router.push('/(admin)/appointments')}
@@ -255,8 +336,8 @@ export default function AdminDashboard() {
                 <Bell color="#fff" size={16} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.urgentText}>{stats.pending} randevu onayını bekliyor</Text>
-                <Text style={styles.urgentSub}>Hızlıca onaylamak için dokun</Text>
+                <Text style={styles.urgentText}>{pendingCount} randevu onayını bekliyor</Text>
+                <Text style={styles.urgentSub}>Onaylamak veya reddetmek için dokun</Text>
               </View>
               <ChevronRight color="#fca5a5" size={20} />
             </LinearGradient>
@@ -264,43 +345,9 @@ export default function AdminDashboard() {
         </Animated.View>
       )}
 
-      {/* Sıradaki Randevu Spotlight */}
-      {nextUpAppt && (
-        <Animated.View style={{ opacity: fadeAnim }}>
-          <TouchableOpacity
-            onPress={() => router.push('/(admin)/appointments')}
-            activeOpacity={0.88}
-            style={styles.nextUpWrap}
-          >
-            <LinearGradient colors={['#191920', '#121216']} style={styles.nextUpCard}>
-              <View style={styles.nextUpTop}>
-                <View style={styles.nextUpBadge}>
-                  <Sparkles color={RED} size={13} />
-                  <Text style={styles.nextUpBadgeText}>SIRADAKİ RANDEVU</Text>
-                </View>
-                <Text style={styles.nextUpCountdown}>{getNextCountdown(nextUpAppt.start_at)}</Text>
-              </View>
-              <View style={styles.nextUpBody}>
-                <View style={styles.nextUpTimeBox}>
-                  <Text style={styles.nextUpTime}>{formatTime(nextUpAppt.start_at)}</Text>
-                  <Text style={styles.nextUpTimeEnd}>{formatTime(nextUpAppt.end_at)}</Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.nextUpName}>{nextUpAppt.customer_name}</Text>
-                  <Text style={styles.nextUpService}>{nextUpAppt.service_name}</Text>
-                </View>
-                {nextUpAppt.service_price > 0 && (
-                  <Text style={styles.nextUpPrice}>₺{nextUpAppt.service_price}</Text>
-                )}
-              </View>
-            </LinearGradient>
-          </TouchableOpacity>
-        </Animated.View>
-      )}
-
-      {/* Genel Bakış — 2×2 Net Özet */}
+      {/* Onaylı & Saati Bekleyen Sayılar (Günlük / Yarın / Haftalık) */}
       <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
-        <Text style={styles.sectionLabel}>GÜNLÜK ÖZET</Text>
+        <Text style={styles.sectionLabel}>ONAYLI &amp; SAATİ BEKLEYENLER</Text>
         <View style={styles.statsGrid}>
 
           <TouchableOpacity style={styles.statCardWrap} onPress={() => setActiveDayTab('today')} activeOpacity={0.82}>
@@ -308,9 +355,11 @@ export default function AdminDashboard() {
               <View style={[styles.statIcon, { backgroundColor: 'rgba(231,76,60,0.16)' }]}>
                 <Calendar color={RED} size={20} />
               </View>
-              <Text style={styles.statValue}>{stats.todayTotal}</Text>
-              <Text style={styles.statLabel}>Bugünkü Randevu</Text>
-              <Text style={[styles.statSub, { color: GREEN }]}>{stats.confirmedToday} onaylı</Text>
+              <Text style={styles.statValue}>{computed.todayConfirmedUpcoming.length}</Text>
+              <Text style={styles.statLabel}>Bugün Kalan</Text>
+              <Text style={[styles.statSub, { color: GREEN }]}>
+                Toplam {computed.todayConfirmedTotal} onaylı
+              </Text>
             </View>
           </TouchableOpacity>
 
@@ -319,77 +368,52 @@ export default function AdminDashboard() {
               <View style={[styles.statIcon, { backgroundColor: 'rgba(56,189,248,0.16)' }]}>
                 <CalendarClock color={BLUE} size={20} />
               </View>
-              <Text style={[styles.statValue, { color: BLUE }]}>{stats.tomorrowTotal}</Text>
-              <Text style={styles.statLabel}>Yarınki Randevu</Text>
-              <Text style={[styles.statSub, { color: TEXT_SEC }]}>{stats.tomorrowConfirmed} onaylı</Text>
+              <Text style={[styles.statValue, { color: BLUE }]}>{computed.tomorrowConfirmedUpcoming.length}</Text>
+              <Text style={styles.statLabel}>Yarın Onaylı</Text>
+              <Text style={styles.statSub}>Ertesi gün planı</Text>
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.statCardWrap} onPress={() => setActiveDayTab('week')} activeOpacity={0.82}>
+            <View style={[styles.statCard, activeDayTab === 'week' && styles.statCardActiveGreen]}>
+              <View style={[styles.statIcon, { backgroundColor: 'rgba(34,197,94,0.15)' }]}>
+                <BarChart2 color={GREEN} size={20} />
+              </View>
+              <Text style={[styles.statValue, { color: GREEN }]}>{computed.weekConfirmedUpcoming.length}</Text>
+              <Text style={styles.statLabel}>Bu Hafta Kalan</Text>
+              <Text style={styles.statSub}>Onaylı &amp; bekleyen</Text>
             </View>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.statCardWrap} onPress={() => router.push('/(admin)/appointments')} activeOpacity={0.82}>
-            <View style={[styles.statCard, stats.pending > 0 && styles.statCardWarn]}>
-              <View style={[styles.statIcon, { backgroundColor: stats.pending > 0 ? 'rgba(245,158,11,0.18)' : 'rgba(255,255,255,0.06)' }]}>
-                <AlertCircle color={stats.pending > 0 ? AMBER : TEXT_SEC} size={20} />
+            <View style={[styles.statCard, pendingCount > 0 && styles.statCardWarn]}>
+              <View style={[styles.statIcon, { backgroundColor: pendingCount > 0 ? 'rgba(245,158,11,0.18)' : 'rgba(255,255,255,0.06)' }]}>
+                <AlertCircle color={pendingCount > 0 ? AMBER : TEXT_SEC} size={20} />
               </View>
-              <Text style={[styles.statValue, stats.pending > 0 && { color: AMBER }]}>{stats.pending}</Text>
+              <Text style={[styles.statValue, pendingCount > 0 && { color: AMBER }]}>{pendingCount}</Text>
               <Text style={styles.statLabel}>Onay Bekleyen</Text>
-              <Text style={[styles.statSub, { color: stats.pending > 0 ? AMBER : TEXT_MUT }]}>
-                {stats.pending > 0 ? 'İşlem bekliyor' : 'Hepsi güncel'}
+              <Text style={[styles.statSub, { color: pendingCount > 0 ? AMBER : TEXT_MUT }]}>
+                {pendingCount > 0 ? 'İşlem gerekli' : 'Hepsi onaylı'}
               </Text>
             </View>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.statCardWrap} onPress={() => router.push('/(admin)/calendar')} activeOpacity={0.82}>
-            <View style={styles.statCard}>
-              <View style={[styles.statIcon, { backgroundColor: 'rgba(34,197,94,0.15)' }]}>
-                <BarChart2 color={GREEN} size={20} />
-              </View>
-              <Text style={[styles.statValue, { color: GREEN }]}>{stats.weekTotal}</Text>
-              <Text style={styles.statLabel}>Bu Hafta Toplam</Text>
-              <Text style={styles.statSub}>aktif randevu</Text>
-            </View>
-          </TouchableOpacity>
-
         </View>
       </Animated.View>
 
-      {/* Gelir Raporu */}
-      <Animated.View style={{ opacity: fadeAnim }}>
-        <Text style={styles.sectionLabel}>GELİR RAPORU</Text>
-        <View style={styles.revenueRow}>
-          <View style={styles.revenueCard}>
-            <View style={styles.revenueHeader}>
-              <View style={[styles.revenueIconWrap, { backgroundColor: 'rgba(34,197,94,0.15)' }]}>
-                <DollarSign color={GREEN} size={18} />
-              </View>
-              <Text style={styles.revenueTitle}>BUGÜN</Text>
-            </View>
-            <Text style={[styles.revenueAmount, { color: GREEN }]}>
-              ₺{stats.todayRevenue.toLocaleString('tr-TR')}
-            </Text>
-            <Text style={styles.revenueNote}>Tamamlanan işlemler</Text>
-          </View>
-
-          <View style={styles.revenueCard}>
-            <View style={styles.revenueHeader}>
-              <View style={[styles.revenueIconWrap, { backgroundColor: 'rgba(56,189,248,0.15)' }]}>
-                <TrendingUp color={BLUE} size={18} />
-              </View>
-              <Text style={styles.revenueTitle}>BU HAFTA</Text>
-            </View>
-            <Text style={[styles.revenueAmount, { color: BLUE }]}>
-              ₺{stats.weekRevenue.toLocaleString('tr-TR')}
-            </Text>
-            <Text style={styles.revenueNote}>Haftalık toplam ciro</Text>
-          </View>
-        </View>
-      </Animated.View>
-
-      {/* Bugün / Yarın Sekmeli Randevu Akışı */}
+      {/* Günlük / Yarın / Haftalık Randevu Akışı */}
       <Animated.View style={{ opacity: fadeAnim }}>
         <View style={styles.sectionRow}>
-          <Text style={styles.sectionLabel}>RANDEVU AKIŞI</Text>
-          <TouchableOpacity onPress={() => router.push('/(admin)/appointments')}>
-            <Text style={styles.seeAll}>Tümünü Yönet →</Text>
+          <Text style={styles.sectionLabel}>RANDEVU LİSTESİ</Text>
+          <TouchableOpacity
+            style={styles.filterToggleBtn}
+            onPress={() => setOnlyUpcomingConfirmed((v) => !v)}
+            activeOpacity={0.8}
+          >
+            <CheckCircle2 color={onlyUpcomingConfirmed ? GREEN : TEXT_SEC} size={13} />
+            <Text style={[styles.filterToggleText, onlyUpcomingConfirmed && { color: GREEN }]}>
+              {onlyUpcomingConfirmed ? 'Onaylı & Bekleyen' : 'Tümü'}
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -400,7 +424,7 @@ export default function AdminDashboard() {
             activeOpacity={0.85}
           >
             <Text style={[styles.dayTabText, activeDayTab === 'today' && styles.dayTabTextActive]}>
-              Bugün ({todayAppts.length})
+              Bugün ({onlyUpcomingConfirmed ? computed.todayConfirmedUpcoming.length : computed.todayAll.length})
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -409,22 +433,39 @@ export default function AdminDashboard() {
             activeOpacity={0.85}
           >
             <Text style={[styles.dayTabText, activeDayTab === 'tomorrow' && styles.dayTabTextActive]}>
-              Yarın ({tomorrowAppts.length})
+              Yarın ({onlyUpcomingConfirmed ? computed.tomorrowConfirmedUpcoming.length : computed.tomorrowAll.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.dayTab, activeDayTab === 'week' && styles.dayTabActiveGreen]}
+            onPress={() => setActiveDayTab('week')}
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.dayTabText, activeDayTab === 'week' && styles.dayTabTextActive]}>
+              Hafta ({onlyUpcomingConfirmed ? computed.weekConfirmedUpcoming.length : computed.weekAll.length})
             </Text>
           </TouchableOpacity>
         </View>
 
         {displayedAppts.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Calendar color={TEXT_MUT} size={36} />
+            <Calendar color={TEXT_MUT} size={34} />
             <Text style={styles.emptyText}>
-              {activeDayTab === 'today' ? 'Bugün için kayıtlı randevu yok' : 'Yarın için henüz randevu yok'}
+              {onlyUpcomingConfirmed
+                ? activeDayTab === 'today'
+                  ? 'Bugün saati bekleyen onaylı randevu yok'
+                  : activeDayTab === 'tomorrow'
+                    ? 'Yarın için onaylı randevu yok'
+                    : 'Bu hafta kalan onaylı randevu yok'
+                : 'Bu aralıkta randevu kaydı yok'}
             </Text>
           </View>
         ) : (
           <View style={styles.apptList}>
-            {displayedAppts.slice(0, 8).map((appt) => {
+            {displayedAppts.slice(0, 12).map((appt) => {
               const s = statusMap[appt.status] ?? statusMap.pending;
+              const isFutureConfirmed =
+                appt.status === 'confirmed' && new Date(appt.start_at).getTime() > nowMs;
               return (
                 <TouchableOpacity
                   key={appt.id}
@@ -439,12 +480,23 @@ export default function AdminDashboard() {
                   <View style={[styles.apptBar, { backgroundColor: s.color }]} />
                   <View style={styles.apptContent}>
                     <Text style={styles.apptName} numberOfLines={1}>{appt.customer_name}</Text>
-                    <Text style={styles.apptService} numberOfLines={1}>{appt.service_name}</Text>
+                    <Text style={styles.apptService} numberOfLines={1}>
+                      {activeDayTab === 'week' ? `${formatDayShort(appt.start_at)} • ` : ''}
+                      {appt.service_name}
+                    </Text>
                   </View>
                   <View style={styles.apptRight}>
-                    <View style={[styles.statusPill, { backgroundColor: s.bg }]}>
-                      <Text style={[styles.apptStatus, { color: s.color }]}>{s.label}</Text>
-                    </View>
+                    {isFutureConfirmed ? (
+                      <View style={[styles.statusPill, { backgroundColor: 'rgba(34,197,94,0.16)' }]}>
+                        <Text style={[styles.apptStatus, { color: GREEN }]}>
+                          {getRemainingLabel(appt.start_at)}
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={[styles.statusPill, { backgroundColor: s.bg }]}>
+                        <Text style={[styles.apptStatus, { color: s.color }]}>{s.label}</Text>
+                      </View>
+                    )}
                     {appt.service_price > 0 && (
                       <Text style={styles.apptPrice}>₺{appt.service_price}</Text>
                     )}
@@ -454,6 +506,38 @@ export default function AdminDashboard() {
             })}
           </View>
         )}
+      </Animated.View>
+
+      {/* Gelir Raporu */}
+      <Animated.View style={{ opacity: fadeAnim }}>
+        <Text style={styles.sectionLabel}>GELİR RAPORU</Text>
+        <View style={styles.revenueRow}>
+          <View style={styles.revenueCard}>
+            <View style={styles.revenueHeader}>
+              <View style={[styles.revenueIconWrap, { backgroundColor: 'rgba(34,197,94,0.15)' }]}>
+                <DollarSign color={GREEN} size={18} />
+              </View>
+              <Text style={styles.revenueTitle}>BUGÜN</Text>
+            </View>
+            <Text style={[styles.revenueAmount, { color: GREEN }]}>
+              ₺{computed.todayRevenue.toLocaleString('tr-TR')}
+            </Text>
+            <Text style={styles.revenueNote}>Tamamlanan işlemler</Text>
+          </View>
+
+          <View style={styles.revenueCard}>
+            <View style={styles.revenueHeader}>
+              <View style={[styles.revenueIconWrap, { backgroundColor: 'rgba(56,189,248,0.15)' }]}>
+                <TrendingUp color={BLUE} size={18} />
+              </View>
+              <Text style={styles.revenueTitle}>BU HAFTA</Text>
+            </View>
+            <Text style={[styles.revenueAmount, { color: BLUE }]}>
+              ₺{computed.weekRevenue.toLocaleString('tr-TR')}
+            </Text>
+            <Text style={styles.revenueNote}>Haftalık toplam ciro</Text>
+          </View>
+        </View>
       </Animated.View>
 
       {/* Hızlı İşlemler */}
@@ -468,9 +552,9 @@ export default function AdminDashboard() {
               </View>
               <Text style={styles.menuTitle}>Randevular</Text>
               <Text style={styles.menuSub}>Onayla, iptal et, düzenle</Text>
-              {stats.pending > 0 && (
+              {pendingCount > 0 && (
                 <View style={styles.menuBadge}>
-                  <Text style={styles.menuBadgeText}>{stats.pending}</Text>
+                  <Text style={styles.menuBadgeText}>{pendingCount}</Text>
                 </View>
               )}
               <ChevronRight color={TEXT_MUT} size={16} style={styles.menuArrow} />
@@ -483,7 +567,7 @@ export default function AdminDashboard() {
                 <Clock color={BLUE} size={24} />
               </View>
               <Text style={styles.menuTitle}>Takvim</Text>
-              <Text style={styles.menuSub}>Gün & hafta planı</Text>
+              <Text style={styles.menuSub}>Gün &amp; hafta planı</Text>
               <ChevronRight color={TEXT_MUT} size={16} style={styles.menuArrow} />
             </View>
           </TouchableOpacity>
@@ -494,7 +578,7 @@ export default function AdminDashboard() {
                 <Scissors color={GREEN} size={24} />
               </View>
               <Text style={styles.menuTitle}>Hizmetler</Text>
-              <Text style={styles.menuSub}>Fiyat & süre güncelle</Text>
+              <Text style={styles.menuSub}>Fiyat &amp; süre güncelle</Text>
               <ChevronRight color={TEXT_MUT} size={16} style={styles.menuArrow} />
             </View>
           </TouchableOpacity>
@@ -505,7 +589,7 @@ export default function AdminDashboard() {
                 <Settings color={TEXT_PRI} size={24} />
               </View>
               <Text style={styles.menuTitle}>Ayarlar</Text>
-              <Text style={styles.menuSub}>Çalışma saatleri & hesap</Text>
+              <Text style={styles.menuSub}>Çalışma saatleri &amp; hesap</Text>
               <ChevronRight color={TEXT_MUT} size={16} style={styles.menuArrow} />
             </View>
           </TouchableOpacity>
@@ -545,15 +629,47 @@ const styles = StyleSheet.create({
   },
   headerDate:  { color: RED, fontSize: 12, fontWeight: '700', textTransform: 'capitalize', marginBottom: 4 },
   headerTitle: { color: TEXT_PRI, fontSize: 22, fontWeight: '800', letterSpacing: -0.3 },
-  headerSub:   { color: TEXT_SEC, fontSize: 13, marginTop: 4, fontWeight: '500' },
+  headerSub:   { color: TEXT_SEC, fontSize: 12.5, marginTop: 4, fontWeight: '600' },
   headerBtn: {
     width: 44, height: 44, borderRadius: 14,
     backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1,
     borderColor: CARD_BDR, justifyContent: 'center', alignItems: 'center', marginLeft: 12,
   },
 
+  // Reminder Banner (Upcoming soon)
+  reminderWrap: { marginHorizontal: 16, marginTop: 16, borderRadius: 18, overflow: 'hidden' },
+  reminderCard: {
+    padding: 16, borderRadius: 18,
+    borderWidth: 1.5, borderColor: 'rgba(34,197,94,0.45)',
+  },
+  reminderTop: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12,
+  },
+  reminderBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 },
+  reminderBadgeText: { color: GREEN, fontSize: 10.5, fontWeight: '800', letterSpacing: 0.7 },
+  reminderTimerPill: {
+    backgroundColor: 'rgba(34,197,94,0.2)', borderWidth: 1, borderColor: 'rgba(34,197,94,0.45)',
+    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999,
+  },
+  reminderTimerText: { color: '#bbf7d0', fontSize: 12, fontWeight: '800' },
+  reminderBody: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  reminderTimeBox: {
+    backgroundColor: 'rgba(34,197,94,0.14)', borderRadius: 12,
+    paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center',
+    borderWidth: 1, borderColor: 'rgba(34,197,94,0.32)',
+  },
+  reminderTime:    { color: TEXT_PRI, fontSize: 15, fontWeight: '800' },
+  reminderTimeEnd: { color: '#86efac', fontSize: 11, marginTop: 1 },
+  reminderName:    { color: TEXT_PRI, fontSize: 16, fontWeight: '800' },
+  reminderService: { color: '#cbd5e1', fontSize: 13, marginTop: 2 },
+  reminderPrice:   { color: GREEN, fontSize: 16, fontWeight: '900' },
+  reminderMoreRow: {
+    marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(34,197,94,0.2)',
+  },
+  reminderMoreText: { color: '#86efac', fontSize: 12, fontWeight: '600' },
+
   // Urgent banner
-  urgentWrap: { marginHorizontal: 16, marginTop: 16, borderRadius: 16, overflow: 'hidden' },
+  urgentWrap: { marginHorizontal: 16, marginTop: 12, borderRadius: 16, overflow: 'hidden' },
   urgentBanner: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     paddingHorizontal: 16, paddingVertical: 14,
@@ -566,38 +682,23 @@ const styles = StyleSheet.create({
   urgentText: { color: '#fff', fontSize: 14, fontWeight: '800' },
   urgentSub:  { color: '#fca5a5', fontSize: 12, marginTop: 1 },
 
-  // Next Up Spotlight
-  nextUpWrap: { marginHorizontal: 16, marginTop: 14, borderRadius: 18, overflow: 'hidden' },
-  nextUpCard: {
-    padding: 16, borderRadius: 18,
-    borderWidth: 1, borderColor: 'rgba(231,76,60,0.32)',
-  },
-  nextUpTop: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12,
-  },
-  nextUpBadge: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  nextUpBadgeText: { color: RED, fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
-  nextUpCountdown: { color: TEXT_PRI, fontSize: 12, fontWeight: '700', backgroundColor: 'rgba(255,255,255,0.08)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  nextUpBody: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  nextUpTimeBox: {
-    backgroundColor: 'rgba(231,76,60,0.14)', borderRadius: 12,
-    paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center',
-    borderWidth: 1, borderColor: 'rgba(231,76,60,0.28)',
-  },
-  nextUpTime:    { color: TEXT_PRI, fontSize: 15, fontWeight: '800' },
-  nextUpTimeEnd: { color: TEXT_SEC, fontSize: 11, marginTop: 1 },
-  nextUpName:    { color: TEXT_PRI, fontSize: 16, fontWeight: '800' },
-  nextUpService: { color: TEXT_SEC, fontSize: 13, marginTop: 2 },
-  nextUpPrice:   { color: GREEN, fontSize: 16, fontWeight: '900' },
-
   // Sections
   sectionLabel: {
     color: TEXT_SEC, fontSize: 12, fontWeight: '800',
     letterSpacing: 0.9, textTransform: 'uppercase',
     marginHorizontal: 18, marginTop: 24, marginBottom: 12,
   },
-  sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  seeAll: { color: RED, fontSize: 13, fontWeight: '700', marginRight: 18, marginTop: 12 },
+  sectionRow: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    marginRight: 16,
+  },
+  filterToggleBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    marginTop: 12, paddingHorizontal: 10, paddingVertical: 5,
+    borderRadius: 999, backgroundColor: '#18181f',
+    borderWidth: 1, borderColor: CARD_BDR,
+  },
+  filterToggleText: { color: TEXT_SEC, fontSize: 11.5, fontWeight: '700' },
 
   // Stats grid
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16 },
@@ -606,47 +707,37 @@ const styles = StyleSheet.create({
     backgroundColor: CARD_BG, borderRadius: 18, padding: 16,
     borderWidth: 1, borderColor: CARD_BDR, minHeight: 132,
   },
-  statCardActiveRed:  { borderColor: 'rgba(231,76,60,0.55)', backgroundColor: '#191214' },
-  statCardActiveBlue: { borderColor: 'rgba(56,189,248,0.55)', backgroundColor: '#11171e' },
-  statCardWarn:       { borderColor: 'rgba(245,158,11,0.45)', backgroundColor: '#1a150e' },
+  statCardActiveRed:   { borderColor: 'rgba(231,76,60,0.55)', backgroundColor: '#191214' },
+  statCardActiveBlue:  { borderColor: 'rgba(56,189,248,0.55)', backgroundColor: '#11171e' },
+  statCardActiveGreen: { borderColor: 'rgba(34,197,94,0.55)', backgroundColor: '#101914' },
+  statCardWarn:        { borderColor: 'rgba(245,158,11,0.45)', backgroundColor: '#1a150e' },
   statIcon: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
   statValue: { color: TEXT_PRI, fontSize: 30, fontWeight: '900', lineHeight: 34 },
   statLabel: { color: TEXT_PRI, fontSize: 13, fontWeight: '700', marginTop: 6 },
   statSub:   { color: TEXT_SEC, fontSize: 12, fontWeight: '600', marginTop: 3 },
 
-  // Revenue
-  revenueRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16 },
-  revenueCard: {
-    flex: 1, backgroundColor: CARD_BG, borderRadius: 18, padding: 16,
-    borderWidth: 1, borderColor: CARD_BDR,
-  },
-  revenueHeader:   { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  revenueIconWrap: { width: 34, height: 34, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  revenueTitle:    { color: TEXT_SEC, fontSize: 11, fontWeight: '800', letterSpacing: 0.7 },
-  revenueAmount:   { fontSize: 22, fontWeight: '900' },
-  revenueNote:     { color: TEXT_MUT, fontSize: 12, marginTop: 4, fontWeight: '500' },
-
   // Day Tabs
   dayTabBar: {
-    flexDirection: 'row', gap: 8, marginHorizontal: 16, marginBottom: 12,
+    flexDirection: 'row', gap: 6, marginHorizontal: 16, marginBottom: 12,
     backgroundColor: '#121216', padding: 5, borderRadius: 14,
     borderWidth: 1, borderColor: CARD_BDR,
   },
   dayTab: {
     flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center',
   },
-  dayTabActive: { backgroundColor: RED_BASE },
-  dayTabActiveBlue: { backgroundColor: '#0284c7' },
-  dayTabText: { color: TEXT_SEC, fontSize: 13, fontWeight: '700' },
+  dayTabActive:      { backgroundColor: RED_BASE },
+  dayTabActiveBlue:  { backgroundColor: '#0284c7' },
+  dayTabActiveGreen: { backgroundColor: '#15803d' },
+  dayTabText: { color: TEXT_SEC, fontSize: 12.5, fontWeight: '700' },
   dayTabTextActive: { color: '#fff', fontWeight: '800' },
 
   // Appointments
   emptyCard: {
     marginHorizontal: 16, backgroundColor: CARD_BG, borderRadius: 18,
-    paddingVertical: 32, alignItems: 'center', gap: 10,
+    paddingVertical: 30, paddingHorizontal: 16, alignItems: 'center', gap: 10,
     borderWidth: 1, borderColor: CARD_BDR,
   },
-  emptyText: { color: TEXT_SEC, fontSize: 14, fontWeight: '600' },
+  emptyText: { color: TEXT_SEC, fontSize: 13.5, fontWeight: '600', textAlign: 'center' },
   apptList: { paddingHorizontal: 16, gap: 9 },
   apptCard: {
     backgroundColor: CARD_BG, borderRadius: 16, padding: 14,
@@ -664,6 +755,18 @@ const styles = StyleSheet.create({
   statusPill:   { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
   apptStatus:   { fontSize: 11, fontWeight: '800' },
   apptPrice:    { color: TEXT_PRI, fontSize: 13, fontWeight: '800' },
+
+  // Revenue
+  revenueRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16 },
+  revenueCard: {
+    flex: 1, backgroundColor: CARD_BG, borderRadius: 18, padding: 16,
+    borderWidth: 1, borderColor: CARD_BDR,
+  },
+  revenueHeader:   { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  revenueIconWrap: { width: 34, height: 34, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  revenueTitle:    { color: TEXT_SEC, fontSize: 11, fontWeight: '800', letterSpacing: 0.7 },
+  revenueAmount:   { fontSize: 22, fontWeight: '900' },
+  revenueNote:     { color: TEXT_MUT, fontSize: 12, marginTop: 4, fontWeight: '500' },
 
   // Menu grid
   menuGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16 },
