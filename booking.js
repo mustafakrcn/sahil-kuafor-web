@@ -93,6 +93,7 @@ function renderServiceCards(services) {
   if (!flipGrid || !services || services.length === 0) return;
 
   flipGrid.innerHTML = services.map(svc => {
+    const isActive = svc.is_active !== false;
     const icon = getServiceIcon(svc.name);
     const titleHtml = formatServiceTitle(svc.name);
     const desc = svc.description && svc.description.trim()
@@ -102,14 +103,22 @@ function renderServiceCards(services) {
     const price = svc.price != null ? `₺${svc.price}` : '—';
     const safeName = escapeHtml(svc.name);
 
+    const cardClass = isActive ? 'flip-card' : 'flip-card flip-card-inactive';
+    const hintHtml = isActive
+      ? '<div class="flip-hint"><i class="fas fa-sync-alt"></i> Fiyat &amp; Detay</div>'
+      : '<div class="flip-hint flip-hint-inactive"><i class="fas fa-ban"></i> Şu An Hizmet Dışı</div>';
+    const ctaHtml = isActive
+      ? `<a href="#randevu" class="flip-cta" data-service="${safeName}">Randevu Al</a>`
+      : '<span class="flip-cta-disabled">Şu An Randevu Alınamaz</span>';
+
     return `
-      <div class="flip-card" data-service="${safeName}">
+      <div class="${cardClass}" data-service="${safeName}" data-active="${isActive}">
         <div class="flip-inner">
           <div class="flip-front">
             <div class="flip-front-glow"></div>
             <div class="flip-icon"><i class="${icon}"></i></div>
             <h3 class="flip-title">${titleHtml}</h3>
-            <div class="flip-hint"><i class="fas fa-sync-alt"></i> Fiyat &amp; Detay</div>
+            ${hintHtml}
           </div>
           <div class="flip-back">
             <div class="flip-back-icon"><i class="${icon}"></i></div>
@@ -124,7 +133,7 @@ function renderServiceCards(services) {
                 <span>${price}</span>
               </div>
             </div>
-            <a href="#randevu" class="flip-cta" data-service="${safeName}">Randevu Al</a>
+            ${ctaHtml}
           </div>
         </div>
       </div>`;
@@ -132,14 +141,13 @@ function renderServiceCards(services) {
 }
 
 /* ──── Hizmetleri DB'den çek ve formu + kartları doldur ────
-   is_active=true olanları sort_order'a göre sıralar.
-   DURATION_MAP'i de DB verileriyle günceller. */
+   Aktif hizmetler randevu formuna eklenir; aktif + pasif tüm
+   hizmetler kartlarda (pasifler silik olarak) gösterilir. */
 async function loadServicesFromDB() {
   try {
     const { data: services, error } = await supabaseClient
       .from('services')
       .select('id, name, description, price, duration_min, is_active, sort_order')
-      .eq('is_active', true)
       .order('sort_order', { ascending: true });
 
     if (error || !services || services.length === 0) {
@@ -147,24 +155,26 @@ async function loadServicesFromDB() {
       return;
     }
 
-    /* DURATION_MAP'i DB verileriyle güncelle */
-    services.forEach(svc => {
+    const activeServices = services.filter(svc => svc.is_active !== false);
+
+    /* DURATION_MAP'i aktif DB verileriyle güncelle */
+    activeServices.forEach(svc => {
       DURATION_MAP[svc.name] = svc.duration_min;
     });
 
-    /* Select'i temizle ve DB'den gelen aktif hizmetlerle doldur */
+    /* Select'i temizle ve sadece aktif hizmetlerle doldur */
     serviceSelect.innerHTML = '<option value="">Hizmet Seçin</option>';
-    services.forEach(svc => {
+    activeServices.forEach(svc => {
       const opt = document.createElement('option');
       opt.value = svc.name;
       opt.textContent = `${svc.name} (₺${svc.price})`;
       serviceSelect.appendChild(opt);
     });
 
-    /* Hizmet kartlarını da DB verileriyle senkronize et */
+    /* Hizmet kartlarını (aktif + pasif) DB verileriyle senkronize et */
     renderServiceCards(services);
 
-    console.log(`[loadServices] ✅ ${services.length} aktif hizmet ve kartlar yüklendi.`);
+    console.log(`[loadServices] ✅ ${activeServices.length} aktif, ${services.length - activeServices.length} pasif hizmet yüklendi.`);
   } catch (err) {
     console.warn('[loadServices] Hata:', err);
   }

@@ -847,6 +847,56 @@ nav {
   transform: translateY(-1px);
 }
 
+/* ── Pasif (Hizmet Dışı) Kart Durumu ── */
+.flip-card-inactive .flip-front,
+.flip-card-inactive .flip-back {
+  opacity: 0.42;
+  filter: grayscale(85%);
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+.flip-card-inactive .flip-front::before {
+  background: rgba(255, 255, 255, 0.18);
+  opacity: 0.5;
+}
+
+.flip-card-inactive:hover .flip-front {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.flip-card-inactive .flip-icon {
+  color: rgba(255, 255, 255, 0.45);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.flip-hint-inactive {
+  color: rgba(255, 255, 255, 0.58);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.flip-hint-inactive i {
+  color: rgba(255, 255, 255, 0.55);
+  animation: none;
+}
+
+.flip-cta-disabled {
+  display: block;
+  width: 100%;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.48);
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  cursor: not-allowed;
+  pointer-events: none;
+  position: relative;
+  z-index: 1;
+}
+
 /* ── Responsive ── */
 @media (max-width: 860px) {
   .flip-grid {
