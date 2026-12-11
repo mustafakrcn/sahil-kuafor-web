@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert, RefreshControl, Linking } from 'react-native';
 import { supabase } from '../../lib/supabase';
 import { format, parseISO } from 'date-fns';
 import { tr } from 'date-fns/locale';
-import { Check, X } from 'lucide-react-native';
+import { Check, X, Phone } from 'lucide-react-native';
 
 export default function AdminAppointments() {
   const [appointments, setAppointments] = useState<any[]>([]);
@@ -88,6 +88,20 @@ export default function AdminAppointments() {
 
 function AdminAppointmentCard({ appt, onUpdate, isPending = false }: { appt: any, onUpdate: (id: string, status: string) => void, isPending?: boolean }) {
   const start = parseISO(appt.start_at);
+  const customerName = appt.customer_name || appt.customer?.full_name || 'Misafir';
+  const customerPhone = appt.customer_phone || appt.customer?.phone || '';
+
+  const handleCall = () => {
+    const cleaned = String(customerPhone).replace(/[^\d+]/g, '');
+    if (!cleaned) {
+      Alert.alert('Telefon Yok', 'Bu müşteri için kayıtlı telefon numarası bulunamadı.');
+      return;
+    }
+    Linking.openURL(`tel:${cleaned}`).catch(() => {
+      Alert.alert('Hata', 'Telefon arama ekranı açılamadı.');
+    });
+  };
+
   let statusColor = '#888';
   let statusText = 'Bilinmiyor';
 
@@ -99,7 +113,7 @@ function AdminAppointmentCard({ appt, onUpdate, isPending = false }: { appt: any
   return (
     <View style={styles.card}>
       <View style={styles.cardHeader}>
-        <Text style={styles.customerName}>{appt.customer?.full_name || 'Misafir'}</Text>
+        <Text style={styles.customerName}>{customerName}</Text>
         <Text style={[styles.statusBadge, { color: statusColor }]}>{statusText}</Text>
       </View>
 
@@ -107,7 +121,14 @@ function AdminAppointmentCard({ appt, onUpdate, isPending = false }: { appt: any
       
       <View style={styles.dateTimeRow}>
         <Text style={styles.dateTimeText}>{format(start, 'd MMM EEEE, HH:mm', { locale: tr })}</Text>
-        <Text style={styles.phoneText}>{appt.customer?.phone || '-'}</Text>
+        {customerPhone ? (
+          <TouchableOpacity style={styles.phoneChip} onPress={handleCall} activeOpacity={0.8}>
+            <Phone color="#38bdf8" size={13} />
+            <Text style={styles.phoneChipText}>{customerPhone}</Text>
+          </TouchableOpacity>
+        ) : (
+          <Text style={styles.phoneText}>Telefon yok</Text>
+        )}
       </View>
 
       {appt.notes && (
@@ -119,12 +140,19 @@ function AdminAppointmentCard({ appt, onUpdate, isPending = false }: { appt: any
       {isPending && (
         <View style={styles.actionRow}>
           <TouchableOpacity style={[styles.actionBtn, { backgroundColor: '#ef444420', borderColor: '#ef4444' }]} onPress={() => onUpdate(appt.id, 'cancelled')}>
-            <X color="#ef4444" size={20} />
+            <X color="#ef4444" size={18} />
             <Text style={[styles.actionText, { color: '#ef4444' }]}>Reddet</Text>
           </TouchableOpacity>
 
+          {customerPhone ? (
+            <TouchableOpacity style={[styles.actionBtn, { backgroundColor: '#0284c725', borderColor: '#38bdf8' }]} onPress={handleCall}>
+              <Phone color="#38bdf8" size={18} />
+              <Text style={[styles.actionText, { color: '#38bdf8' }]}>Ara</Text>
+            </TouchableOpacity>
+          ) : null}
+
           <TouchableOpacity style={[styles.actionBtn, { backgroundColor: '#22c55e20', borderColor: '#22c55e' }]} onPress={() => onUpdate(appt.id, 'confirmed')}>
-            <Check color="#22c55e" size={20} />
+            <Check color="#22c55e" size={18} />
             <Text style={[styles.actionText, { color: '#22c55e' }]}>Onayla</Text>
           </TouchableOpacity>
         </View>
@@ -196,6 +224,22 @@ const styles = StyleSheet.create({
   phoneText: {
     color: '#aaa',
     fontSize: 13,
+  },
+  phoneChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(56,189,248,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(56,189,248,0.35)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  phoneChipText: {
+    color: '#38bdf8',
+    fontSize: 12.5,
+    fontWeight: '700',
   },
   actionRow: {
     flexDirection: 'row',

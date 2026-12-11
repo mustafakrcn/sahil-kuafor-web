@@ -1,13 +1,13 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ActivityIndicator,
-  ScrollView, RefreshControl, Animated, Dimensions,
+  ScrollView, RefreshControl, Animated, Dimensions, Linking, Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
   Calendar, Scissors, ChevronRight, LogOut, Settings,
   Bell, TrendingUp, DollarSign, Clock,
-  AlertCircle, BarChart2, CalendarClock, BellRing, CheckCircle2,
+  BarChart2, CalendarClock, BellRing, CheckCircle2, Phone, Check, X,
 } from 'lucide-react-native';
 import { supabase } from '../../lib/supabase';
 import { scheduleUpcomingAdminReminders } from '../../hooks/usePushNotifications';
@@ -32,6 +32,7 @@ interface AppointmentItem {
   end_at: string;
   status: string;
   customer_name: string;
+  customer_phone: string;
   service_name: string;
   service_price: number;
 }
@@ -39,6 +40,7 @@ interface AppointmentItem {
 export default function AdminDashboard() {
   const router = useRouter();
   const [pendingCount, setPendingCount] = useState(0);
+  const [pendingAppts, setPendingAppts] = useState<AppointmentItem[]>([]);
   const [rangeAppts, setRangeAppts] = useState<AppointmentItem[]>([]);
   const [activeDayTab, setActiveDayTab] = useState<'today' | 'tomorrow' | 'week'>('today');
   const [onlyUpcomingConfirmed, setOnlyUpcomingConfirmed] = useState(true);
@@ -72,10 +74,31 @@ export default function AdminDashboard() {
       start_at: a.start_at,
       end_at: a.end_at,
       status: a.status,
-      customer_name: a.customer_name || 'Misafir',
+      customer_name: a.customer_name || a.customer?.full_name || 'Misafir',
+      customer_phone: a.customer_phone || a.customer?.phone || '',
       service_name: a.service?.name || 'Hizmet',
       service_price: a.service?.price ?? 0,
     }));
+
+  const callCustomer = (phone?: string) => {
+    const cleaned = String(phone || '').replace(/[^\d+]/g, '');
+    if (!cleaned) {
+      Alert.alert('Telefon Bulunamadı', 'Bu randevu için kayıtlı telefon numarası yok.');
+      return;
+    }
+    Linking.openURL(`tel:${cleaned}`).catch(() => {
+      Alert.alert('Hata', 'Arama ekranı açılamadı.');
+    });
+  };
+
+  const quickUpdateStatus = async (id: string, status: 'confirmed' | 'cancelled') => {
+    const { error } = await supabase.from('appointments').update({ status }).eq('id', id);
+    if (error) {
+      Alert.alert('Hata', 'Randevu durumu güncellenemedi.');
+      return;
+    }
+    fetchAll();
+  };
 
   const fetchAll = async () => {
     const now = new Date();
@@ -96,17 +119,24 @@ export default function AdminDashboard() {
     const fetchEnd = tomorrowEnd > weekEnd ? tomorrowEnd : weekEnd;
 
     const [pendingRes, apptsRes] = await Promise.all([
-      supabase.from('appointments').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
       supabase
         .from('appointments')
-        .select('id, start_at, end_at, status, customer_name, service:services(name, price)')
+        .select('id, start_at, end_at, status, customer_name, customer_phone, service:services(name, price), customer:profiles!appointments_customer_id_fkey(full_name, phone)', { count: 'exact' })
+        .eq('status', 'pending')
+        .order('start_at')
+        .limit(5),
+      supabase
+        .from('appointments')
+        .select('id, start_at, end_at, status, customer_name, customer_phone, service:services(name, price), customer:profiles!appointments_customer_id_fkey(full_name, phone)')
         .gte('start_at', fetchStart.toISOString())
         .lte('start_at', fetchEnd.toISOString())
         .order('start_at'),
     ]);
 
     const mapped = mapAppts(apptsRes.data ?? []);
-    setPendingCount(pendingRes.count ?? 0);
+    const mappedPending = mapAppts(pendingRes.data ?? []);
+    setPendingCount(pendingRes.count ?? mappedPending.length);
+    setPendingAppts(mappedPending);
     setRangeAppts(mapped);
     setNowMs(Date.now());
     setLoading(false);
@@ -323,78 +353,103 @@ export default function AdminDashboard() {
         </Animated.View>
       )}
 
-      {/* Onay Bekleyen Uyarı */}
+      {/* Onay Bekleyen Talepler — Doğrudan Arama + Onay/Red */}
       {pendingCount > 0 && (
         <Animated.View style={{ opacity: fadeAnim }}>
-          <TouchableOpacity
-            onPress={() => router.push('/(admin)/appointments')}
-            activeOpacity={0.85}
-            style={styles.urgentWrap}
-          >
-            <LinearGradient colors={['#451010', '#230808']} style={styles.urgentBanner}>
-              <View style={styles.urgentIconWrap}>
-                <Bell color="#fff" size={16} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.urgentText}>{pendingCount} randevu onayını bekliyor</Text>
-                <Text style={styles.urgentSub}>Onaylamak veya reddetmek için dokun</Text>
-              </View>
-              <ChevronRight color="#fca5a5" size={20} />
-            </LinearGradient>
-          </TouchableOpacity>
+          <View style={styles.sectionRow}>
+            <Text style={[styles.sectionLabel, { color: AMBER }]}>
+              ONAY BEKLEYEN TALEPLER ({pendingCount})
+            </Text>
+            <TouchableOpacity onPress={() => router.push('/(admin)/appointments')}>
+              <Text style={styles.seeAll}>Tümü →</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.pendingList}>
+            {pendingAppts.slice(0, 3).map((appt) => (
+              <LinearGradient key={appt.id} colors={['#2a1212', '#170c0c']} style={styles.pendingCard}>
+                <View style={styles.pendingTop}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pendingName}>{appt.customer_name}</Text>
+                    <Text style={styles.pendingMeta}>
+                      {formatDayShort(appt.start_at)} • {formatTime(appt.start_at)} • {appt.service_name}
+                    </Text>
+                  </View>
+                  {appt.service_price > 0 && (
+                    <Text style={styles.pendingPrice}>₺{appt.service_price}</Text>
+                  )}
+                </View>
+
+                <View style={styles.pendingActions}>
+                  {appt.customer_phone ? (
+                    <TouchableOpacity
+                      style={styles.callActionBtn}
+                      onPress={() => callCustomer(appt.customer_phone)}
+                      activeOpacity={0.85}
+                    >
+                      <Phone color="#fff" size={15} />
+                      <Text style={styles.callActionText}>Ara</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  <TouchableOpacity
+                    style={styles.rejectActionBtn}
+                    onPress={() => quickUpdateStatus(appt.id, 'cancelled')}
+                    activeOpacity={0.85}
+                  >
+                    <X color={RED} size={15} />
+                    <Text style={[styles.quickActionText, { color: RED }]}>Reddet</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.approveActionBtn}
+                    onPress={() => quickUpdateStatus(appt.id, 'confirmed')}
+                    activeOpacity={0.85}
+                  >
+                    <Check color={GREEN} size={15} />
+                    <Text style={[styles.quickActionText, { color: GREEN }]}>Onayla</Text>
+                  </TouchableOpacity>
+                </View>
+              </LinearGradient>
+            ))}
+          </View>
         </Animated.View>
       )}
 
       {/* Onaylı & Saati Bekleyen Sayılar (Günlük / Yarın / Haftalık) */}
       <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
         <Text style={styles.sectionLabel}>ONAYLI &amp; SAATİ BEKLEYENLER</Text>
-        <View style={styles.statsGrid}>
+        <View style={styles.confirmedRow3}>
 
-          <TouchableOpacity style={styles.statCardWrap} onPress={() => setActiveDayTab('today')} activeOpacity={0.82}>
-            <View style={[styles.statCard, activeDayTab === 'today' && styles.statCardActiveRed]}>
-              <View style={[styles.statIcon, { backgroundColor: 'rgba(231,76,60,0.16)' }]}>
-                <Calendar color={RED} size={20} />
+          <TouchableOpacity style={styles.confirmedColWrap} onPress={() => setActiveDayTab('today')} activeOpacity={0.82}>
+            <View style={[styles.confirmedColCard, activeDayTab === 'today' && styles.statCardActiveRed]}>
+              <View style={[styles.statIconSm, { backgroundColor: 'rgba(231,76,60,0.18)' }]}>
+                <Calendar color={RED} size={18} />
               </View>
-              <Text style={styles.statValue}>{computed.todayConfirmedUpcoming.length}</Text>
-              <Text style={styles.statLabel}>Bugün Kalan</Text>
-              <Text style={[styles.statSub, { color: GREEN }]}>
-                Toplam {computed.todayConfirmedTotal} onaylı
+              <Text style={styles.confirmedColVal}>{computed.todayConfirmedUpcoming.length}</Text>
+              <Text style={styles.confirmedColLabel}>Bugün</Text>
+              <Text style={[styles.confirmedColSub, { color: GREEN }]}>
+                {computed.todayConfirmedTotal} toplam
               </Text>
             </View>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.statCardWrap} onPress={() => setActiveDayTab('tomorrow')} activeOpacity={0.82}>
-            <View style={[styles.statCard, activeDayTab === 'tomorrow' && styles.statCardActiveBlue]}>
-              <View style={[styles.statIcon, { backgroundColor: 'rgba(56,189,248,0.16)' }]}>
-                <CalendarClock color={BLUE} size={20} />
+          <TouchableOpacity style={styles.confirmedColWrap} onPress={() => setActiveDayTab('tomorrow')} activeOpacity={0.82}>
+            <View style={[styles.confirmedColCard, activeDayTab === 'tomorrow' && styles.statCardActiveBlue]}>
+              <View style={[styles.statIconSm, { backgroundColor: 'rgba(56,189,248,0.18)' }]}>
+                <CalendarClock color={BLUE} size={18} />
               </View>
-              <Text style={[styles.statValue, { color: BLUE }]}>{computed.tomorrowConfirmedUpcoming.length}</Text>
-              <Text style={styles.statLabel}>Yarın Onaylı</Text>
-              <Text style={styles.statSub}>Ertesi gün planı</Text>
+              <Text style={[styles.confirmedColVal, { color: BLUE }]}>{computed.tomorrowConfirmedUpcoming.length}</Text>
+              <Text style={styles.confirmedColLabel}>Yarın</Text>
+              <Text style={styles.confirmedColSub}>ertesi gün</Text>
             </View>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.statCardWrap} onPress={() => setActiveDayTab('week')} activeOpacity={0.82}>
-            <View style={[styles.statCard, activeDayTab === 'week' && styles.statCardActiveGreen]}>
-              <View style={[styles.statIcon, { backgroundColor: 'rgba(34,197,94,0.15)' }]}>
-                <BarChart2 color={GREEN} size={20} />
+          <TouchableOpacity style={styles.confirmedColWrap} onPress={() => setActiveDayTab('week')} activeOpacity={0.82}>
+            <View style={[styles.confirmedColCard, activeDayTab === 'week' && styles.statCardActiveGreen]}>
+              <View style={[styles.statIconSm, { backgroundColor: 'rgba(34,197,94,0.18)' }]}>
+                <BarChart2 color={GREEN} size={18} />
               </View>
-              <Text style={[styles.statValue, { color: GREEN }]}>{computed.weekConfirmedUpcoming.length}</Text>
-              <Text style={styles.statLabel}>Bu Hafta Kalan</Text>
-              <Text style={styles.statSub}>Onaylı &amp; bekleyen</Text>
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.statCardWrap} onPress={() => router.push('/(admin)/appointments')} activeOpacity={0.82}>
-            <View style={[styles.statCard, pendingCount > 0 && styles.statCardWarn]}>
-              <View style={[styles.statIcon, { backgroundColor: pendingCount > 0 ? 'rgba(245,158,11,0.18)' : 'rgba(255,255,255,0.06)' }]}>
-                <AlertCircle color={pendingCount > 0 ? AMBER : TEXT_SEC} size={20} />
-              </View>
-              <Text style={[styles.statValue, pendingCount > 0 && { color: AMBER }]}>{pendingCount}</Text>
-              <Text style={styles.statLabel}>Onay Bekleyen</Text>
-              <Text style={[styles.statSub, { color: pendingCount > 0 ? AMBER : TEXT_MUT }]}>
-                {pendingCount > 0 ? 'İşlem gerekli' : 'Hepsi onaylı'}
-              </Text>
+              <Text style={[styles.confirmedColVal, { color: GREEN }]}>{computed.weekConfirmedUpcoming.length}</Text>
+              <Text style={styles.confirmedColLabel}>Haftalık</Text>
+              <Text style={styles.confirmedColSub}>kalan onaylı</Text>
             </View>
           </TouchableOpacity>
 
@@ -497,9 +552,20 @@ export default function AdminDashboard() {
                         <Text style={[styles.apptStatus, { color: s.color }]}>{s.label}</Text>
                       </View>
                     )}
-                    {appt.service_price > 0 && (
-                      <Text style={styles.apptPrice}>₺{appt.service_price}</Text>
-                    )}
+                    <View style={styles.apptPriceCallRow}>
+                      {appt.service_price > 0 && (
+                        <Text style={styles.apptPrice}>₺{appt.service_price}</Text>
+                      )}
+                      {appt.customer_phone ? (
+                        <TouchableOpacity
+                          style={styles.miniCallBtn}
+                          onPress={() => callCustomer(appt.customer_phone)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                          <Phone color={BLUE} size={13} />
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
                   </View>
                 </TouchableOpacity>
               );
@@ -668,19 +734,33 @@ const styles = StyleSheet.create({
   },
   reminderMoreText: { color: '#86efac', fontSize: 12, fontWeight: '600' },
 
-  // Urgent banner
-  urgentWrap: { marginHorizontal: 16, marginTop: 12, borderRadius: 16, overflow: 'hidden' },
-  urgentBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingHorizontal: 16, paddingVertical: 14,
-    borderWidth: 1, borderColor: 'rgba(231,76,60,0.45)', borderRadius: 16,
+  // Pending request cards (call + approve/reject)
+  pendingList: { paddingHorizontal: 16, gap: 10 },
+  pendingCard: {
+    borderRadius: 16, padding: 14,
+    borderWidth: 1, borderColor: 'rgba(245,158,11,0.4)',
   },
-  urgentIconWrap: {
-    width: 34, height: 34, borderRadius: 10,
-    backgroundColor: RED_BASE, justifyContent: 'center', alignItems: 'center',
+  pendingTop: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
+  pendingName: { color: TEXT_PRI, fontSize: 15.5, fontWeight: '800' },
+  pendingMeta: { color: '#fde68a', fontSize: 12.5, marginTop: 2, fontWeight: '600' },
+  pendingPrice: { color: AMBER, fontSize: 15, fontWeight: '900' },
+  pendingActions: { flexDirection: 'row', gap: 8 },
+  callActionBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
+    backgroundColor: '#0284c7', borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14,
   },
-  urgentText: { color: '#fff', fontSize: 14, fontWeight: '800' },
-  urgentSub:  { color: '#fca5a5', fontSize: 12, marginTop: 1 },
+  callActionText: { color: '#fff', fontSize: 12.5, fontWeight: '800' },
+  rejectActionBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
+    backgroundColor: 'rgba(231,76,60,0.14)', borderWidth: 1, borderColor: 'rgba(231,76,60,0.45)',
+    borderRadius: 10, paddingVertical: 9,
+  },
+  approveActionBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
+    backgroundColor: 'rgba(34,197,94,0.16)', borderWidth: 1, borderColor: 'rgba(34,197,94,0.45)',
+    borderRadius: 10, paddingVertical: 9,
+  },
+  quickActionText: { fontSize: 12.5, fontWeight: '800' },
 
   // Sections
   sectionLabel: {
@@ -692,6 +772,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     marginRight: 16,
   },
+  seeAll: { color: RED, fontSize: 13, fontWeight: '700', marginTop: 12 },
   filterToggleBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
     marginTop: 12, paddingHorizontal: 10, paddingVertical: 5,
@@ -700,21 +781,20 @@ const styles = StyleSheet.create({
   },
   filterToggleText: { color: TEXT_SEC, fontSize: 11.5, fontWeight: '700' },
 
-  // Stats grid
-  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16 },
-  statCardWrap: { width: (width - 42) / 2 },
-  statCard: {
-    backgroundColor: CARD_BG, borderRadius: 18, padding: 16,
-    borderWidth: 1, borderColor: CARD_BDR, minHeight: 132,
+  // 3-column confirmed summary (Bugün / Yarın / Haftalık)
+  confirmedRow3: { flexDirection: 'row', gap: 8, paddingHorizontal: 16 },
+  confirmedColWrap: { flex: 1 },
+  confirmedColCard: {
+    backgroundColor: CARD_BG, borderRadius: 16, padding: 13,
+    borderWidth: 1, borderColor: CARD_BDR, alignItems: 'center',
   },
-  statCardActiveRed:   { borderColor: 'rgba(231,76,60,0.55)', backgroundColor: '#191214' },
-  statCardActiveBlue:  { borderColor: 'rgba(56,189,248,0.55)', backgroundColor: '#11171e' },
-  statCardActiveGreen: { borderColor: 'rgba(34,197,94,0.55)', backgroundColor: '#101914' },
-  statCardWarn:        { borderColor: 'rgba(245,158,11,0.45)', backgroundColor: '#1a150e' },
-  statIcon: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
-  statValue: { color: TEXT_PRI, fontSize: 30, fontWeight: '900', lineHeight: 34 },
-  statLabel: { color: TEXT_PRI, fontSize: 13, fontWeight: '700', marginTop: 6 },
-  statSub:   { color: TEXT_SEC, fontSize: 12, fontWeight: '600', marginTop: 3 },
+  statIconSm: { width: 34, height: 34, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
+  confirmedColVal: { color: TEXT_PRI, fontSize: 26, fontWeight: '900', lineHeight: 30 },
+  confirmedColLabel: { color: TEXT_PRI, fontSize: 13, fontWeight: '800', marginTop: 4 },
+  confirmedColSub: { color: TEXT_SEC, fontSize: 11, fontWeight: '600', marginTop: 2 },
+  statCardActiveRed:   { borderColor: 'rgba(231,76,60,0.65)', backgroundColor: '#1b1214' },
+  statCardActiveBlue:  { borderColor: 'rgba(56,189,248,0.65)', backgroundColor: '#111922' },
+  statCardActiveGreen: { borderColor: 'rgba(34,197,94,0.65)', backgroundColor: '#101b14' },
 
   // Day Tabs
   dayTabBar: {
@@ -754,7 +834,13 @@ const styles = StyleSheet.create({
   apptRight:    { alignItems: 'flex-end', gap: 4 },
   statusPill:   { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
   apptStatus:   { fontSize: 11, fontWeight: '800' },
+  apptPriceCallRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   apptPrice:    { color: TEXT_PRI, fontSize: 13, fontWeight: '800' },
+  miniCallBtn: {
+    width: 26, height: 26, borderRadius: 8,
+    backgroundColor: 'rgba(56,189,248,0.14)', borderWidth: 1, borderColor: 'rgba(56,189,248,0.35)',
+    justifyContent: 'center', alignItems: 'center',
+  },
 
   // Revenue
   revenueRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16 },
