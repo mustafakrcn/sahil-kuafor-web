@@ -4,11 +4,11 @@ import NotificationProvider from '../../components/layout/NotificationProvider';
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <NotificationProvider>
-      <div className="flex h-screen bg-gray-900 text-white overflow-hidden">
+      <div className="flex min-h-screen bg-[#0a0a0c] text-[#f8fafc] overflow-x-hidden">
         <Sidebar />
-        {/* Main content — sidebar genişliği kadar sol boşluk */}
-        <main className="flex-1 lg:ml-64 overflow-y-auto">
-          <div className="p-6 lg:p-8">
+        {/* Main content — mobilde alt tab bar payı, masaüstünde sidebar payı */}
+        <main className="flex-1 lg:ml-64 min-h-screen overflow-y-auto pb-24 lg:pb-10">
+          <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto">
             {children}
           </div>
         </main>

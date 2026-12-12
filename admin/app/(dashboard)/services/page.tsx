@@ -100,63 +100,129 @@ export default function ServicesPage() {
   const vatPreview = formData.price ? (parseFloat(formData.price) * 1.2).toFixed(2) : '—';
 
   return (
-    <div>
-      <div className="flex justify-between items-center mb-6">
+    <div className="max-w-4xl mx-auto">
+      <div className="flex justify-between items-center gap-3 mb-5">
         <div>
-          <h1 className="text-2xl font-bold text-white">Hizmetler</h1>
-          <p className="text-gray-400 mt-1">Müşterilerinize sunduğunuz hizmetleri ve fiyatları yönetin.</p>
+          <h1 className="text-2xl font-extrabold text-[#f8fafc] tracking-tight">Hizmetler</h1>
+          <p className="text-[#a1a1aa] text-sm mt-0.5">Hizmetleri, süreleri ve fiyatları yönetin.</p>
         </div>
         <button
           onClick={() => handleOpenModal()}
-          className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg font-medium flex items-center gap-2 transition"
+          className="bg-[#c0392b] hover:bg-[#e74c3c] text-white px-4 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 transition flex-shrink-0"
         >
           <Plus size={18} /> Yeni Ekle
         </button>
       </div>
 
-      <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+      {/* Mobil Kart Listesi (< md) — Mobil Uygulama ile Aynı Tasarım */}
+      <div className="md:hidden space-y-2.5">
+        {loading ? (
+          <div className="p-10 flex justify-center">
+            <Loader2 className="animate-spin text-[#e74c3c]" size={32} />
+          </div>
+        ) : services.length === 0 ? (
+          <div className="bg-[#141418] border border-white/[0.09] rounded-2xl p-8 text-center text-[#a1a1aa] text-sm">
+            Henüz hiçbir hizmet eklenmemiş.
+          </div>
+        ) : (
+          services.map((service) => (
+            <div
+              key={service.id}
+              className={`bg-[#141418] border rounded-2xl p-4 ${
+                service.is_active ? 'border-white/[0.09]' : 'border-white/[0.05] opacity-65'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2 mb-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-[#f8fafc] text-base font-extrabold">{service.name}</h3>
+                    {service.is_active ? (
+                      <span className="inline-flex items-center gap-1 py-0.5 px-2 rounded-full text-[11px] font-bold bg-[#22c55e]/15 text-[#22c55e]">
+                        <CheckCircle size={12} /> Aktif
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 py-0.5 px-2 rounded-full text-[11px] font-bold bg-white/[0.08] text-[#a1a1aa]">
+                        <XCircle size={12} /> Pasif
+                      </span>
+                    )}
+                  </div>
+                  {service.description && (
+                    <p className="text-[#a1a1aa] text-xs mt-1 line-clamp-2">{service.description}</p>
+                  )}
+                </div>
+                <p className="text-[#e74c3c] text-lg font-black flex-shrink-0">₺{service.price}</p>
+              </div>
+
+              <div className="flex items-center justify-between pt-3 mt-2 border-t border-white/[0.07]">
+                <div className="flex items-center gap-3 text-xs text-[#a1a1aa] font-semibold">
+                  <span>⏱ {service.duration_min} dk</span>
+                  <span>KDV Dahil: <strong className="text-[#f8fafc]">₺{service.price_with_vat}</strong></span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => handleOpenModal(service)}
+                    className="px-3 py-1.5 text-xs font-bold text-[#f8fafc] bg-white/[0.08] rounded-xl flex items-center gap-1.5"
+                  >
+                    <Edit2 size={13} /> Düzenle
+                  </button>
+                  <button
+                    onClick={() => setDeleteTarget(service)}
+                    className="p-2 text-[#e74c3c] bg-[#e74c3c]/15 rounded-xl"
+                    aria-label="Sil"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Masaüstü Tablosu (md+) */}
+      <div className="hidden md:block bg-[#141418] border border-white/[0.09] rounded-2xl overflow-hidden">
         {loading ? (
           <div className="p-8 flex justify-center">
-            <Loader2 className="animate-spin text-red-500" size={32} />
+            <Loader2 className="animate-spin text-[#e74c3c]" size={32} />
           </div>
         ) : (
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-gray-950/50 border-b border-gray-800">
-                <th className="p-4 text-sm font-semibold text-gray-400">HİZMET ADI</th>
-                <th className="p-4 text-sm font-semibold text-gray-400">SÜRE (DK)</th>
-                <th className="p-4 text-sm font-semibold text-gray-400">FİYAT (KDV HARİÇ)</th>
-                <th className="p-4 text-sm font-semibold text-gray-400">FİYAT (KDV DAHİL)</th>
-                <th className="p-4 text-sm font-semibold text-gray-400">DURUM</th>
-                <th className="p-4 text-sm font-semibold text-gray-400 text-right">İŞLEMLER</th>
+              <tr className="bg-[#0e0e12] border-b border-white/[0.08]">
+                <th className="p-4 text-xs font-bold text-[#a1a1aa] tracking-wider">HİZMET ADI</th>
+                <th className="p-4 text-xs font-bold text-[#a1a1aa] tracking-wider">SÜRE (DK)</th>
+                <th className="p-4 text-xs font-bold text-[#a1a1aa] tracking-wider">FİYAT (KDV HARİÇ)</th>
+                <th className="p-4 text-xs font-bold text-[#a1a1aa] tracking-wider">FİYAT (KDV DAHİL)</th>
+                <th className="p-4 text-xs font-bold text-[#a1a1aa] tracking-wider">DURUM</th>
+                <th className="p-4 text-xs font-bold text-[#a1a1aa] tracking-wider text-right">İŞLEMLER</th>
               </tr>
             </thead>
             <tbody>
               {services.map((service) => (
-                <tr key={service.id} className="border-b border-gray-800/50 hover:bg-gray-800/30 transition">
+                <tr key={service.id} className="border-b border-white/[0.06] hover:bg-white/[0.03] transition">
                   <td className="p-4">
-                    <div className="font-medium text-white">{service.name}</div>
-                    <div className="text-xs text-gray-500 mt-1 line-clamp-1">{service.description}</div>
+                    <div className="font-semibold text-[#f8fafc]">{service.name}</div>
+                    <div className="text-xs text-[#71717a] mt-1 line-clamp-1">{service.description}</div>
                   </td>
-                  <td className="p-4 text-gray-300">{service.duration_min} dk</td>
-                  <td className="p-4 text-gray-300">₺{service.price}</td>
-                  <td className="p-4 text-white font-medium">₺{service.price_with_vat}</td>
+                  <td className="p-4 text-[#d4d4d8]">{service.duration_min} dk</td>
+                  <td className="p-4 text-[#d4d4d8]">₺{service.price}</td>
+                  <td className="p-4 text-[#f8fafc] font-bold">₺{service.price_with_vat}</td>
                   <td className="p-4">
                     {service.is_active ? (
-                      <span className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full text-xs font-medium bg-green-500/10 text-green-500 border border-green-500/20">
+                      <span className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full text-xs font-semibold bg-[#22c55e]/15 text-[#22c55e] border border-[#22c55e]/25">
                         <CheckCircle size={14} /> Aktif
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full text-xs font-medium bg-gray-500/10 text-gray-400 border border-gray-500/20">
+                      <span className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full text-xs font-semibold bg-white/[0.07] text-[#a1a1aa] border border-white/[0.12]">
                         <XCircle size={14} /> Pasif
                       </span>
                     )}
                   </td>
                   <td className="p-4 flex items-center justify-end gap-2">
-                    <button onClick={() => handleOpenModal(service)} className="p-2 text-gray-400 hover:text-white bg-gray-800 rounded-lg hover:bg-gray-700 transition">
+                    <button onClick={() => handleOpenModal(service)} className="p-2 text-[#a1a1aa] hover:text-white bg-white/[0.07] rounded-lg hover:bg-white/[0.12] transition">
                       <Edit2 size={16} />
                     </button>
-                    <button onClick={() => setDeleteTarget(service)} className="p-2 text-red-400 hover:text-red-300 bg-red-950/30 rounded-lg hover:bg-red-900/50 transition">
+                    <button onClick={() => setDeleteTarget(service)} className="p-2 text-[#e74c3c] hover:text-red-300 bg-[#e74c3c]/15 rounded-lg hover:bg-[#e74c3c]/25 transition">
                       <Trash2 size={16} />
                     </button>
                   </td>
@@ -164,7 +230,7 @@ export default function ServicesPage() {
               ))}
               {services.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-gray-500">Henüz hiçbir hizmet eklenmemiş.</td>
+                  <td colSpan={6} className="p-8 text-center text-[#71717a]">Henüz hiçbir hizmet eklenmemiş.</td>
                 </tr>
               )}
             </tbody>

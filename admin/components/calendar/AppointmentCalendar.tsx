@@ -156,17 +156,19 @@ export default function AppointmentCalendar() {
     const formattedEvents: AppointmentInfo[] = (data ?? []).map((appt) => {
       const cfg = STATUS_CONFIG[appt.status];
       const color = cfg?.color ?? '#6b7280';
+      const resolvedName = appt.customer_name || appt.customer?.full_name || 'Misafir';
+      const resolvedPhone = appt.customer_phone || appt.customer?.phone || '';
       return {
         id: appt.id,
-        title: `${appt.customer?.full_name || 'Bilinmiyor'} — ${appt.services?.name || ''}`,
+        title: `${resolvedName} — ${appt.services?.name || ''}`,
         start: new Date(appt.start_at),
         end: new Date(appt.end_at ?? appt.start_at),
         backgroundColor: color + 'CC',
         borderColor: color,
         extendedProps: {
           status: appt.status,
-          customerName: appt.customer?.full_name || 'Bilinmiyor',
-          customerPhone: appt.customer?.phone || '',
+          customerName: resolvedName,
+          customerPhone: resolvedPhone,
           staffName: appt.staff?.profiles?.full_name || 'Bilinmiyor',
           serviceName: appt.services?.name || '',
           notes: appt.notes || '',
@@ -337,7 +339,16 @@ export default function AppointmentCalendar() {
                     )}
                   </div>
 
-                  <div className="flex gap-2 pt-3 border-t border-gray-800">
+                  <div className="flex gap-2 pt-3 border-t border-white/[0.08]">
+                    {ev.extendedProps.customerPhone && (
+                      <a
+                        href={`tel:${ev.extendedProps.customerPhone.replace(/[^\d+]/g, '')}`}
+                        className="bg-[#0284c7] hover:bg-[#0369a1] text-white py-2.5 px-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 transition-all"
+                      >
+                        <Phone size={14} />
+                        Ara
+                      </a>
+                    )}
                     <button
                       onClick={() => updateStatus(ev.id, 'confirmed')}
                       disabled={updatingId === ev.id}
@@ -525,6 +536,15 @@ export default function AppointmentCalendar() {
 
             {/* Modal Aksiyonlar */}
             <div className="p-6 pt-0 flex flex-wrap gap-2">
+              {selectedEvent.extendedProps.customerPhone && (
+                <a
+                  href={`tel:${selectedEvent.extendedProps.customerPhone.replace(/[^\d+]/g, '')}`}
+                  className="bg-[#0284c7] hover:bg-[#0369a1] text-white py-3 px-4 rounded-2xl font-bold flex justify-center items-center gap-2 transition-all"
+                >
+                  <Phone size={16} />
+                  Ara
+                </a>
+              )}
               {selectedEvent.extendedProps.status === 'pending' && (
                 <button
                   onClick={() => updateStatus(selectedEvent.id, 'confirmed')}
