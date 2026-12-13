@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import * as webpush from 'web-push';
 
 /* Service Role key ile bağlan — RLS'i tamamen bypass eder. */
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -185,7 +186,7 @@ export async function POST(req: NextRequest) {
 
     console.log('[web-appointment] ✅ Randevu oluşturuldu:', apptId, '| UTC:', startAt.toISOString());
 
-    /* 7. Adminlere Push Bildirimi Gönder (Expo Push API) */
+    /* 7. Adminlere Push Bildirimi Gönder (Expo Push API + iOS/Web Push) */
     try {
       const { data: admins } = await supabaseAdmin
         .from('profiles')
@@ -194,25 +195,63 @@ export async function POST(req: NextRequest) {
         .not('push_token', 'is', null);
 
       if (admins && admins.length > 0) {
-        const messages = admins.map(admin => ({
-          to: admin.push_token,
-          sound: 'default',
-          title: '💈 Yeni Randevu Talebi!',
-          body: `${name} — ${service}${phone ? '\n📞 ' + phone : ''}`,
-          data: { appointmentId: apptId },
-          channelId: 'appointments',
-        }));
+        const expoTokens: string[] = [];
+        const webSubs: webpush.PushSubscription[] = [];
 
-        await fetch('https://exp.host/--/api/v2/push/send', {
-          method: 'POST',
-          headers: {
-            'Accept': 'application/json',
-            'Accept-encoding': 'gzip, deflate',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(messages),
-        });
-        console.log(`[web-appointment] ✅ ${admins.length} admine Push Bildirimi gönderildi.`);
+        for (const admin of admins) {
+          const tok = (admin.push_token || '').trim();
+          if (!tok) continue;
+          if (tok.startsWith('{')) {
+            try {
+              const parsed = JSON.parse(tok);
+              if (parsed?.endpoint) webSubs.push(parsed);
+            } catch { /* ignore invalid JSON */ }
+          } else {
+            expoTokens.push(tok);
+          }
+        }
+
+        const notifTitle = '💈 Yeni Randevu Talebi!';
+        const notifBody = `${name} — ${service} (${time})${phone ? '\n📞 ' + phone : ''}`;
+
+        if (expoTokens.length > 0) {
+          const messages = expoTokens.map((token) => ({
+            to: token,
+            sound: 'default',
+            title: notifTitle,
+            body: notifBody,
+            data: { appointmentId: apptId },
+            channelId: 'appointments',
+          }));
+
+          await fetch('https://exp.host/--/api/v2/push/send', {
+            method: 'POST',
+            headers: {
+              'Accept': 'application/json',
+              'Accept-encoding': 'gzip, deflate',
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(messages),
+          });
+        }
+
+        const vapidPub = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+        const vapidPriv = process.env.VAPID_PRIVATE_KEY;
+        if (webSubs.length > 0 && vapidPub && vapidPriv) {
+          webpush.setVapidDetails('mailto:admin@sahilkuafor.com', vapidPub, vapidPriv);
+          const payload = JSON.stringify({
+            title: notifTitle,
+            body: notifBody,
+            url: '/dashboard',
+            tag: `appt-${apptId}`,
+          });
+
+          await Promise.allSettled(
+            webSubs.map((sub) => webpush.sendNotification(sub, payload))
+          );
+        }
+
+        console.log(`[web-appointment] ✅ Expo(${expoTokens.length}) + WebPush(${webSubs.length}) bildirimi gönderildi.`);
       }
     } catch (pushErr) {
       console.error('[web-appointment] Push bildirim hatası:', pushErr);

@@ -6,9 +6,10 @@ import { useRouter } from 'next/navigation';
 import {
   Calendar, Scissors, ChevronRight, LogOut, Settings,
   TrendingUp, DollarSign, Clock, BarChart2, CalendarClock,
-  BellRing, CheckCircle2, Phone, Check, X, RefreshCw, Users,
+  BellRing, CheckCircle2, Phone, Check, X, RefreshCw, Users, Bell, Smartphone,
 } from 'lucide-react';
 import { createSupabaseClient } from '../../lib/supabase/client';
+import { useNotificationContext } from '../layout/NotificationProvider';
 
 export interface DashboardAppointmentItem {
   id: string;
@@ -34,6 +35,8 @@ export default function MobileSyncDashboard({
 }: Props) {
   const router = useRouter();
   const supabase = useMemo(() => createSupabaseClient(), []);
+  const { pushStatus, enablePushNotifications } = useNotificationContext();
+  const [enablingPush, setEnablingPush] = useState(false);
 
   const [pendingCount, setPendingCount] = useState(initialPendingCount);
   const [pendingAppts, setPendingAppts] = useState<DashboardAppointmentItem[]>(initialPendingAppts);
@@ -278,6 +281,45 @@ export default function MobileSyncDashboard({
           </Link>
         </div>
       </div>
+
+      {/* Anlık Bildirim Aktivasyonu (iOS PWA / Tarayıcı) */}
+      {pushStatus === 'prompt' && (
+        <button
+          type="button"
+          disabled={enablingPush}
+          onClick={async () => {
+            setEnablingPush(true);
+            await enablePushNotifications();
+            setEnablingPush(false);
+          }}
+          className="w-full text-left rounded-2xl bg-gradient-to-r from-[#2c1212] to-[#1a1418] border border-[#e74c3c]/45 p-3.5 flex items-center gap-3 active:scale-[0.99] transition"
+        >
+          <div className="w-10 h-10 rounded-xl bg-[#c0392b] flex items-center justify-center flex-shrink-0">
+            <Bell size={18} className="text-white" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-[#f8fafc] text-sm font-extrabold">Anlık Randevu Bildirimlerini Aç</p>
+            <p className="text-[#fca5a5] text-xs mt-0.5">Yeni randevu geldiğinde telefonuna anında bildirim düşsün</p>
+          </div>
+          <span className="bg-[#e74c3c] text-white text-xs font-extrabold px-3 py-1.5 rounded-xl flex-shrink-0">
+            {enablingPush ? '...' : 'Aç'}
+          </span>
+        </button>
+      )}
+
+      {pushStatus === 'needs-ios-install' && (
+        <div className="rounded-2xl bg-[#141418] border border-[#38bdf8]/35 p-3.5 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#38bdf8]/15 flex items-center justify-center flex-shrink-0">
+            <Smartphone size={18} className="text-[#38bdf8]" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-[#f8fafc] text-[13.5px] font-extrabold">iPhone Kilit Ekranı Bildirimleri İçin</p>
+            <p className="text-[#a1a1aa] text-xs mt-0.5">
+              Safari alt menüden <strong className="text-[#f8fafc]">Paylaş → Ana Ekrana Ekle</strong> yap, ardından uygulamadan bildirimleri aç.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Yaklaşan Randevu Hatırlatıcısı (Önümüzdeki 2 Saat) */}
       {primarySoon && (
