@@ -335,6 +335,40 @@ try {
   console.warn('[Realtime] Abonelik başlatılamadı:', rtErr);
 }
 
+/* ──── TR GSM Doğrulama & Otomatik Formatlama ──── */
+function normalizeTrPhoneClient(raw) {
+  let digits = String(raw || '').replace(/\D/g, '');
+  if (digits.startsWith('90') && digits.length === 12) {
+    digits = '0' + digits.slice(2);
+  } else if (digits.startsWith('5') && digits.length === 10) {
+    digits = '0' + digits;
+  }
+  if (!/^05[03456]\d{8}$/.test(digits)) return null;
+  const tail = digits.slice(2);
+  if (/^(\d)\1{8}$/.test(tail)) return null;
+  if (/(\d)\1{5,}/.test(tail)) return null;
+  const seq = '01234567890123456789';
+  const revSeq = '98765432109876543210';
+  const sub7 = digits.slice(4);
+  if (seq.includes(sub7) || revSeq.includes(sub7)) return null;
+  return digits;
+}
+
+const phoneInputEl = document.getElementById('phone');
+if (phoneInputEl) {
+  phoneInputEl.addEventListener('input', () => {
+    let d = phoneInputEl.value.replace(/\D/g, '');
+    if (d.startsWith('90') && d.length > 10) d = '0' + d.slice(2);
+    if (d.startsWith('5')) d = '0' + d;
+    d = d.slice(0, 11);
+    let formatted = d;
+    if (d.length > 4) formatted = `${d.slice(0, 4)} ${d.slice(4, 7)}`;
+    if (d.length > 7) formatted += ` ${d.slice(7, 9)}`;
+    if (d.length > 9) formatted += ` ${d.slice(9, 11)}`;
+    phoneInputEl.value = formatted;
+  });
+}
+
 /* ──── Submit handler ──── */
 if (form) {
   form.addEventListener('submit', async function (e) {
@@ -347,13 +381,18 @@ if (form) {
     const time = timeSelect.value;
     const service = serviceSelect.value;
     const notes = document.getElementById('notes').value.trim();
+    const hpField = document.getElementById('hpWebsite')?.value || '';
 
     /* İstemci tarafı validasyon */
     if (!name || !phone || !date || !time || !service) {
       showErr('Lütfen tüm zorunlu alanları doldurun.'); return;
     }
-    if (!/^[0-9\s\-\+\(\)]{10,}$/.test(phone)) {
-      showErr('Geçerli bir telefon numarası girin (en az 10 rakam).'); return;
+    if (name.length < 2 || !/[a-zA-ZçğıöşüÇĞİÖŞÜ]/.test(name)) {
+      showErr('Lütfen geçerli bir Ad Soyad girin.'); return;
+    }
+    const cleanPhone = normalizeTrPhoneClient(phone);
+    if (!cleanPhone) {
+      showErr('Lütfen geçerli ve aktif bir Türkiye GSM numarası girin (05XX XXX XX XX).'); return;
     }
 
     /* Geçmiş saat client kontrolü */
@@ -395,16 +434,16 @@ if (form) {
       const res = await fetch(`${API_BASE}/api/web-appointment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, phone, date, time, service, notes }),
+        body: JSON.stringify({ name, phone: cleanPhone, date, time, service, notes, hp_field: hpField }),
       });
 
       const data = await res.json();
 
       if (!res.ok) {
         console.error('[Randevu API Hatası]', data);
-        /* 409 = çakışma */
-        if (res.status === 409) {
-          showErr('Bu saat az önce doldu. Sayfadaki saatler güncelleniyor...');
+        /* 409 = çakışma / aktif limit */
+        if (res.status === 409 && !data.error?.includes('aktif randevu')) {
+          showErr(data.error || 'Bu saat az önce doldu. Sayfadaki saatler güncelleniyor...');
           await loadAvailableSlots();
         } else {
           showErr(data.error || 'Sunucu hatası. Lütfen tekrar deneyin.');
@@ -414,6 +453,18 @@ if (form) {
       }
 
       console.log('[Randevu] ✅ Oluşturuldu!', data.appointment);
+
+      /* WhatsApp Hızlı Teyit Kodu & Linki */
+      const confirmCode = data.confirmCode || 'ONAY';
+      const codeBadge = document.getElementById('confirmCodeBadge');
+      const waBtn = document.getElementById('waConfirmBtn');
+      const waBox = document.getElementById('waConfirmBox');
+      if (codeBadge) codeBadge.textContent = `#${confirmCode}`;
+      if (waBtn) {
+        const waText = `Merhaba Sahil Kuaför, online randevumu teyit etmek istiyorum.\n\n👤 Ad: ${name}\n✂️ Hizmet: ${service}\n📅 Tarih/Saat: ${date} ${time}\n🔐 Teyit Kodu: #${confirmCode}`;
+        waBtn.href = `https://wa.me/905358493220?text=${encodeURIComponent(waText)}`;
+      }
+      if (waBox) waBox.style.display = 'flex';
 
       /* Başarı */
       form.style.display = 'none';
