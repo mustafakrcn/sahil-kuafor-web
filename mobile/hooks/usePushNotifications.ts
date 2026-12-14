@@ -61,6 +61,35 @@ export async function sendLocalNotification(
   }
 }
 
+export async function saveExpoPushTokenForUser(userId: string, tokenData: string): Promise<number> {
+  if (!userId || !tokenData) return 0;
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('push_token')
+    .eq('id', userId)
+    .single();
+
+  let list: string[] = [];
+  const raw = (profile?.push_token || '').trim();
+  if (raw.startsWith('[')) {
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        list = arr.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).filter(Boolean);
+      }
+    } catch { /* ignore */ }
+  } else if (raw) {
+    list = [raw];
+  }
+
+  if (!list.includes(tokenData)) {
+    list.push(tokenData);
+  }
+  const merged = list.slice(-12);
+  await supabase.from('profiles').update({ push_token: JSON.stringify(merged) }).eq('id', userId);
+  return merged.length;
+}
+
 /* ─── Ana hook ──────────────────────────────────────────────── */
 export const usePushNotifications = (): PushNotificationState => {
   const [expoPushToken, setExpoPushToken] = useState<any>();
@@ -108,31 +137,8 @@ export const usePushNotifications = (): PushNotificationState => {
         // Supabase'e kaydet (mevcut diğer cihazların tokenlarını ezmeden ekle)
         const { data: { user } } = await supabase.auth.getUser();
         if (user && token?.data) {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('push_token')
-            .eq('id', user.id)
-            .single();
-
-          let list: string[] = [];
-          const raw = (profile?.push_token || '').trim();
-          if (raw.startsWith('[')) {
-            try {
-              const arr = JSON.parse(raw);
-              if (Array.isArray(arr)) {
-                list = arr.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).filter(Boolean);
-              }
-            } catch { /* ignore */ }
-          } else if (raw) {
-            list = [raw];
-          }
-
-          if (!list.includes(token.data)) {
-            list.push(token.data);
-          }
-          const merged = list.slice(-12);
-          await supabase.from('profiles').update({ push_token: JSON.stringify(merged) }).eq('id', user.id);
-          console.log('[Push] Çoklu cihaz token listesi güncellendi:', merged.length);
+          const count = await saveExpoPushTokenForUser(user.id, token.data);
+          console.log('[Push] Çoklu cihaz token listesi güncellendi:', count);
         }
 
         // Dinleyiciler

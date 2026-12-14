@@ -3,7 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { Session } from '@supabase/supabase-js';
-import { usePushNotifications } from '../hooks/usePushNotifications';
+import { usePushNotifications, saveExpoPushTokenForUser } from '../hooks/usePushNotifications';
 
 export default function RootLayout() {
   const { expoPushToken } = usePushNotifications();
@@ -52,7 +52,7 @@ export default function RootLayout() {
   // Push Token Kayıt Efekti
   useEffect(() => {
     if (session?.user && expoPushToken?.data) {
-      supabase.from('profiles').update({ push_token: expoPushToken.data }).eq('id', session.user.id).then();
+      saveExpoPushTokenForUser(session.user.id, expoPushToken.data).catch(() => {});
     }
   }, [expoPushToken, session]);
 

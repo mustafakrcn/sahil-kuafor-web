@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { supabase } from '../../lib/supabase';
+import { saveExpoPushTokenForUser } from '../../hooks/usePushNotifications';
 import { LogOut, User, Bell, Shield, ChevronRight } from 'lucide-react-native';
 
 export default function AdminSettings() {
@@ -117,8 +118,8 @@ export default function AdminSettings() {
                
                const { data: { user } } = await supabase.auth.getUser();
                if (user) {
-                 await supabase.from('profiles').update({ push_token: token.data }).eq('id', user.id);
-                 Alert.alert('Başarılı', 'Bildirim tokeniniz başarıyla veritabanına kaydedildi! Artık bildirim alabilirsiniz.');
+                 await saveExpoPushTokenForUser(user.id, token.data);
+                 Alert.alert('Başarılı', `Bildirim tokeniniz kaydedildi!\n(${token.data})`);
                } else {
                  Alert.alert('Hata', 'Kullanıcı bulunamadı.');
                }
