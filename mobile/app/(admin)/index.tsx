@@ -68,17 +68,35 @@ export default function AdminDashboard() {
     };
   }, []);
 
+  const extractCustomerInfo = (row: any): { name: string; phone: string } => {
+    const notes = typeof row.notes === 'string' ? row.notes : '';
+    if (notes.startsWith('[WEB]')) {
+      const parts = notes.split('|').map((s: string) => s.trim());
+      return {
+        name: parts[1] || row.customer?.full_name || 'Misafir',
+        phone: parts[2] || row.customer?.phone || '',
+      };
+    }
+    return {
+      name: row.customer?.full_name || 'Misafir',
+      phone: row.customer?.phone || '',
+    };
+  };
+
   const mapAppts = (rows: any[]): AppointmentItem[] =>
-    (rows ?? []).map((a: any) => ({
-      id: a.id,
-      start_at: a.start_at,
-      end_at: a.end_at,
-      status: a.status,
-      customer_name: a.customer_name || a.customer?.full_name || 'Misafir',
-      customer_phone: a.customer_phone || a.customer?.phone || '',
-      service_name: a.service?.name || 'Hizmet',
-      service_price: a.service?.price ?? 0,
-    }));
+    (rows ?? []).map((a: any) => {
+      const info = extractCustomerInfo(a);
+      return {
+        id: a.id,
+        start_at: a.start_at,
+        end_at: a.end_at,
+        status: a.status,
+        customer_name: info.name,
+        customer_phone: info.phone,
+        service_name: a.service?.name || 'Hizmet',
+        service_price: a.service?.price ?? 0,
+      };
+    });
 
   const callCustomer = (phone?: string) => {
     const cleaned = String(phone || '').replace(/[^\d+]/g, '');
@@ -103,31 +121,23 @@ export default function AdminDashboard() {
   const fetchAll = async () => {
     const now = new Date();
     const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0);
-    const tomorrowEnd = new Date(todayStart); tomorrowEnd.setDate(tomorrowEnd.getDate() + 1); tomorrowEnd.setHours(23, 59, 59, 999);
 
-    const weekStart = new Date(todayStart);
-    const dayOfWeek = weekStart.getDay();
-    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-    weekStart.setDate(weekStart.getDate() + diffToMon);
-    weekStart.setHours(0, 0, 0, 0);
-
-    const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekEnd.getDate() + 6);
-    weekEnd.setHours(23, 59, 59, 999);
-
-    const fetchStart = weekStart < todayStart ? weekStart : todayStart;
-    const fetchEnd = tomorrowEnd > weekEnd ? tomorrowEnd : weekEnd;
+    const fetchStart = new Date(todayStart);
+    fetchStart.setDate(fetchStart.getDate() - 7);
+    const fetchEnd = new Date(todayStart);
+    fetchEnd.setDate(fetchEnd.getDate() + 8);
+    fetchEnd.setHours(23, 59, 59, 999);
 
     const [pendingRes, apptsRes] = await Promise.all([
       supabase
         .from('appointments')
-        .select('id, start_at, end_at, status, customer_name, customer_phone, service:services(name, price), customer:profiles!appointments_customer_id_fkey(full_name, phone)', { count: 'exact' })
+        .select('id, start_at, end_at, status, notes, service:services(name, price), customer:profiles!appointments_customer_id_fkey(full_name, phone)', { count: 'exact' })
         .eq('status', 'pending')
         .order('start_at')
-        .limit(5),
+        .limit(20),
       supabase
         .from('appointments')
-        .select('id, start_at, end_at, status, customer_name, customer_phone, service:services(name, price), customer:profiles!appointments_customer_id_fkey(full_name, phone)')
+        .select('id, start_at, end_at, status, notes, service:services(name, price), customer:profiles!appointments_customer_id_fkey(full_name, phone)')
         .gte('start_at', fetchStart.toISOString())
         .lte('start_at', fetchEnd.toISOString())
         .order('start_at'),
@@ -201,6 +211,11 @@ export default function AdminDashboard() {
     weekEnd.setDate(weekEnd.getDate() + 6);
     weekEnd.setHours(23, 59, 59, 999);
 
+    const rolling7End = new Date(todayStart);
+    rolling7End.setDate(rolling7End.getDate() + 7);
+    rolling7End.setHours(23, 59, 59, 999);
+    const upcomingRangeEnd = rolling7End > weekEnd ? rolling7End : weekEnd;
+
     const inRange = (a: AppointmentItem, start: Date, end: Date) => {
       const t = new Date(a.start_at).getTime();
       return t >= start.getTime() && t <= end.getTime();
@@ -210,7 +225,8 @@ export default function AdminDashboard() {
 
     const todayAll    = rangeAppts.filter((a) => inRange(a, todayStart, todayEnd) && a.status !== 'cancelled');
     const tomorrowAll = rangeAppts.filter((a) => inRange(a, tomorrowStart, tomorrowEnd) && a.status !== 'cancelled');
-    const weekAll     = rangeAppts.filter((a) => inRange(a, weekStart, weekEnd) && a.status !== 'cancelled');
+    const weekAll     = rangeAppts.filter((a) => inRange(a, todayStart, upcomingRangeEnd) && a.status !== 'cancelled');
+    const revenueWeekAll = rangeAppts.filter((a) => inRange(a, weekStart, weekEnd) && a.status !== 'cancelled');
 
     const todayConfirmedUpcoming    = todayAll.filter(isUpcomingConfirmed);
     const tomorrowConfirmedUpcoming = tomorrowAll.filter(isUpcomingConfirmed);
@@ -226,7 +242,7 @@ export default function AdminDashboard() {
     const todayRevenue = todayAll
       .filter((a) => a.status === 'completed')
       .reduce((s, a) => s + a.service_price, 0);
-    const weekRevenue = weekAll
+    const weekRevenue = revenueWeekAll
       .filter((a) => a.status === 'completed')
       .reduce((s, a) => s + a.service_price, 0);
 

@@ -142,7 +142,7 @@ export default function NotificationProvider({
       const { data, error } = await supabase
         .from('appointments')
         .select(
-          `id, start_at, end_at, notes, status, customer_name,
+          `id, start_at, end_at, notes, status,
            customer:profiles!appointments_customer_id_fkey(full_name),
            staff(profiles(full_name)),
            services(name)`
@@ -152,10 +152,16 @@ export default function NotificationProvider({
 
       if (error || !data) return null;
 
+      let customerName = (data.customer as any)?.full_name || 'Misafir';
+      if (typeof data.notes === 'string' && data.notes.startsWith('[WEB]')) {
+        const parts = data.notes.split('|').map((s: string) => s.trim());
+        if (parts[1]) customerName = parts[1];
+      }
+
       return {
         id: crypto.randomUUID(),
         appointmentId: data.id,
-        customerName: data.customer_name || (data.customer as any)?.full_name || 'Misafir',
+        customerName,
         serviceName: (data.services as any)?.name ?? '',
         staffName: (data.staff as any)?.profiles?.full_name ?? '',
         startAt: data.start_at,

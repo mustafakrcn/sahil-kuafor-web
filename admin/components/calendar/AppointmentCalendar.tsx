@@ -156,8 +156,13 @@ export default function AppointmentCalendar() {
     const formattedEvents: AppointmentInfo[] = (data ?? []).map((appt) => {
       const cfg = STATUS_CONFIG[appt.status];
       const color = cfg?.color ?? '#6b7280';
-      const resolvedName = appt.customer_name || appt.customer?.full_name || 'Misafir';
-      const resolvedPhone = appt.customer_phone || appt.customer?.phone || '';
+      let resolvedName = appt.customer?.full_name || 'Misafir';
+      let resolvedPhone = appt.customer?.phone || '';
+      if (typeof appt.notes === 'string' && appt.notes.startsWith('[WEB]')) {
+        const parts = appt.notes.split('|').map((s: string) => s.trim());
+        if (parts[1]) resolvedName = parts[1];
+        if (parts[2]) resolvedPhone = parts[2];
+      }
       return {
         id: appt.id,
         title: `${resolvedName} — ${appt.services?.name || ''}`,

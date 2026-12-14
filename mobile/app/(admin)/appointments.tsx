@@ -88,8 +88,13 @@ export default function AdminAppointments() {
 
 function AdminAppointmentCard({ appt, onUpdate, isPending = false }: { appt: any, onUpdate: (id: string, status: string) => void, isPending?: boolean }) {
   const start = parseISO(appt.start_at);
-  const customerName = appt.customer_name || appt.customer?.full_name || 'Misafir';
-  const customerPhone = appt.customer_phone || appt.customer?.phone || '';
+  let customerName = appt.customer?.full_name || 'Misafir';
+  let customerPhone = appt.customer?.phone || '';
+  if (typeof appt.notes === 'string' && appt.notes.startsWith('[WEB]')) {
+    const parts = appt.notes.split('|').map((s: string) => s.trim());
+    if (parts[1]) customerName = parts[1];
+    if (parts[2]) customerPhone = parts[2];
+  }
 
   const handleCall = () => {
     const cleaned = String(customerPhone).replace(/[^\d+]/g, '');
