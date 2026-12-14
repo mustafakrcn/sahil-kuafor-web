@@ -461,7 +461,7 @@ if (form) {
       const waBox = document.getElementById('waConfirmBox');
       if (codeBadge) codeBadge.textContent = `#${confirmCode}`;
       if (waBtn) {
-        const waText = `Merhaba Sahil Kuaför, online randevumu teyit etmek istiyorum.\n\n👤 Ad: ${name}\n✂️ Hizmet: ${service}\n📅 Tarih/Saat: ${date} ${time}\n🔐 Teyit Kodu: #${confirmCode}`;
+        const waText = `Merhaba Tuğrul usta,\nOnline randevumu teyit etmek istiyorum.\n\n👤 Ad: ${name}\n✂️ Hizmet: ${service}\n📅 Tarih/Saat: ${date} ${time}\n🔐 Teyit Kodu: #${confirmCode}`;
         waBtn.href = `https://wa.me/905358493220?text=${encodeURIComponent(waText)}`;
       }
       if (waBox) waBox.style.display = 'flex';
