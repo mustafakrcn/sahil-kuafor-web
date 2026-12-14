@@ -207,4 +207,63 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // ──────────────────────────────────────────
+  // 10. Gerçek Google Yorumları (Places API — İlk 3 Olumlu Yorum)
+  // ──────────────────────────────────────────
+  const testimonialsGrid = document.querySelector('#yorumlar .testimonials-grid');
+  if (testimonialsGrid) {
+    const esc = (str) => String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+    fetch('/api/google-reviews')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data || !data.ok || !Array.isArray(data.reviews) || data.reviews.length === 0) {
+          return;
+        }
+
+        const header = document.querySelector('#yorumlar .section-header');
+        if (header && data.rating) {
+          let metaEl = header.querySelector('.google-rating-meta');
+          if (!metaEl) {
+            metaEl = document.createElement('p');
+            metaEl.className = 'section-subtitle google-rating-meta';
+            header.appendChild(metaEl);
+          }
+          metaEl.textContent = `Google Haritalar · ${Number(data.rating).toFixed(1)}★ (${data.totalReviews} Değerlendirme)`;
+        }
+
+        testimonialsGrid.innerHTML = data.reviews.slice(0, 3).map((rev, idx) => {
+          const starsCount = Math.max(1, Math.min(5, Math.round(rev.rating || 5)));
+          const stars = '★'.repeat(starsCount) + '☆'.repeat(5 - starsCount);
+          const avatarHtml = rev.authorPhoto
+            ? `<img src="${esc(rev.authorPhoto)}" alt="${esc(rev.authorName)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" referrerpolicy="no-referrer">`
+            : '<i class="fas fa-user"></i>';
+          const textContent = rev.text
+            ? `"${esc(rev.text)}"`
+            : '"Müşteri puanlaması ile değerlendirildi."';
+
+          return `
+            <div class="testimonial-card" id="testimonial-${idx + 1}">
+              <div class="stars">${stars}</div>
+              <p class="testimonial-text">${textContent}</p>
+              <div class="testimonial-author">
+                <div class="author-avatar">${avatarHtml}</div>
+                <div>
+                  <strong>${esc(rev.authorName)}</strong>
+                  <span>${esc(rev.relativeTime)} · ${starsCount}★</span>
+                </div>
+              </div>
+            </div>`;
+        }).join('');
+      })
+      .catch(() => {
+        // API hazır değilse mevcut varsayılan kartlar korunur
+      });
+  }
+
 });
