@@ -195,21 +195,37 @@ export async function POST(req: NextRequest) {
         .not('push_token', 'is', null);
 
       if (admins && admins.length > 0) {
-        const expoTokens: string[] = [];
-        const webSubs: webpush.PushSubscription[] = [];
+        const expoTokensSet = new Set<string>();
+        const webSubsMap = new Map<string, webpush.PushSubscription>();
+
+        const collectToken = (tok: string) => {
+          const t = tok.trim();
+          if (!t) return;
+          if (t.startsWith('[')) {
+            try {
+              const arr = JSON.parse(t);
+              if (Array.isArray(arr)) {
+                arr.forEach((item) => collectToken(typeof item === 'string' ? item : JSON.stringify(item)));
+              }
+            } catch { /* ignore */ }
+            return;
+          }
+          if (t.startsWith('{')) {
+            try {
+              const parsed = JSON.parse(t);
+              if (parsed?.endpoint) webSubsMap.set(parsed.endpoint, parsed);
+            } catch { /* ignore */ }
+          } else {
+            expoTokensSet.add(t);
+          }
+        };
 
         for (const admin of admins) {
-          const tok = (admin.push_token || '').trim();
-          if (!tok) continue;
-          if (tok.startsWith('{')) {
-            try {
-              const parsed = JSON.parse(tok);
-              if (parsed?.endpoint) webSubs.push(parsed);
-            } catch { /* ignore invalid JSON */ }
-          } else {
-            expoTokens.push(tok);
-          }
+          if (admin.push_token) collectToken(admin.push_token);
         }
+
+        const expoTokens = Array.from(expoTokensSet);
+        const webSubs = Array.from(webSubsMap.values());
 
         const notifTitle = '💈 Yeni Randevu Talebi!';
         const notifBody = `${name} — ${service} (${time})${phone ? '\n📞 ' + phone : ''}`;
